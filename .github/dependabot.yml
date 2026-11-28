@@ -1,0 +1,11 @@
+version: 2
+updates:
+  # Jellyfin.Controller / Jellyfin.Model and SkiaSharp must match the targeted Jellyfin release;
+  # they are bumped by the jellyfin-update workflow, not by Dependabot.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
