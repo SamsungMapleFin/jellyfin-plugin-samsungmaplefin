@@ -9,6 +9,22 @@
     "imageUrl": "",
     "versions": [
       {
+        "version": "0.2.3.1",
+        "changelog": "Ship the TV app with the plugin (Jellyfin 13.0.0)",
+        "targetAbi": "13.0.0.0",
+        "sourceUrl": "https://github.com/SamsungMapleFin/jellyfin-plugin-samsungmaplefin/releases/download/v0.2.3/samsungmaplefin_0.2.3.1.zip",
+        "checksum": "7724155a4366c133be381a7e14f43b8c",
+        "timestamp": "2026-11-28T18:50:13.0000000Z"
+      },
+      {
+        "version": "0.2.3.0",
+        "changelog": "Ship the TV app with the plugin (Jellyfin 12.4.0)",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/SamsungMapleFin/jellyfin-plugin-samsungmaplefin/releases/download/v0.2.3/samsungmaplefin_0.2.3.0.zip",
+        "checksum": "ba1bd18fe1b65eb2b8897d1b79547622",
+        "timestamp": "2026-11-28T18:50:13.0000000Z"
+      },
+      {
         "version": "0.2.2.1",
         "changelog": "Build for the latest stable Jellyfin and the unstable branch (Jellyfin 13.0.0)",
         "targetAbi": "13.0.0.0",
