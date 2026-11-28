@@ -18,7 +18,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: jellyfin-update
+  group: plugin-auto-release
   cancel-in-progress: false
 
 jobs:
@@ -86,6 +86,8 @@ jobs:
       - name: Build and check all targets
         id: build
         if: steps.targets.outputs.bump != ''
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           ok=yes
           { tools/fetch-jellyfin-libs.sh && ./build.sh; } > build.log 2>&1 || ok=no

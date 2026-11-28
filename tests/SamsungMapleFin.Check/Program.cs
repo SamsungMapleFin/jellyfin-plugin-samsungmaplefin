@@ -84,4 +84,35 @@ if (args.Length > 2)
     Check(m.Contains("#EXT-X-STREAM-INF:PROGRAM-ID=1,BANDWIDTH=") && !m.Contains("IMAGE") && m.Contains("/SamsungMapleFin/Hls/abc/main.m3u8?"), "master rewritten");
 }
 
+// Embedded TV app: zip parsing, version, manifest, widgetlist, content types, path safety
+{
+    var ms = new MemoryStream();
+    using (var z = new System.IO.Compression.ZipArchive(ms, System.IO.Compression.ZipArchiveMode.Create, true))
+    {
+        void Add(string n, string t) { using var w = new StreamWriter(z.CreateEntry(n).Open()); w.Write(t); }
+        Add("config.xml", "<widget><ver itemtype=\"string\">9.8.7</ver></widget>");
+        Add("index.html", "<html></html>");
+        Add("app.js", "var a=1;");
+        Add("img/x.png", "png");
+    }
+    var app = AppBundle.FromZip(ms.ToArray());
+    Check(app.Version == "9.8.7", "app: version from config.xml");
+    Check(app.Get("app.js")?.ContentType.StartsWith("application/javascript") == true && app.Get("img/x.png")?.ContentType == "image/png", "app: content types");
+    Check(app.Get("") ?.Path == "index.html" && app.Get("../config.xml") is null && app.Get("nope.js") is null, "app: index, no path traversal, 404");
+    var man = System.Text.Json.JsonDocument.Parse(app.ManifestJson("http://tv.example:8096/SamsungMapleFin/App/")).RootElement;
+    Check(man.GetProperty("version").GetString() == "9.8.7" && man.GetProperty("files").GetProperty("app.js").GetProperty("size").GetInt32() == 8
+          && man.GetProperty("minShell").GetInt32() == 1 && man.GetProperty("zip").GetProperty("size").GetInt32() == app.Zip.Length, "app: generated manifest.json");
+    var ms2 = new MemoryStream();
+    using (var z = new System.IO.Compression.ZipArchive(ms2, System.IO.Compression.ZipArchiveMode.Create, true))
+    {
+        using var w = new StreamWriter(z.CreateEntry("manifest.json").Open());
+        w.Write("{\"name\":\"SamsungMapleFin\",\"version\":\"1.2.3\",\"minShell\":2,\"files\":{\"app.js\":{\"size\":1,\"sha1\":\"x\"}}}");
+    }
+    var app2 = AppBundle.FromZip(ms2.ToArray());
+    var man2 = System.Text.Json.JsonDocument.Parse(app2.ManifestJson("http://b/")).RootElement;
+    Check(app2.Version == "1.2.3" && man2.GetProperty("minShell").GetInt32() == 2 && man2.GetProperty("base").GetString() == "http://b/", "app: the build's own manifest.json is served (+ base)");
+    var wl = app.WidgetList("http://tv.example:8096/SamsungMapleFin/App/widget.zip");
+    Check(wl.Contains("size=\"" + app.Zip.Length + "\"") && wl.Contains("<download>http://tv.example:8096/SamsungMapleFin/App/widget.zip</download>"), "app: widgetlist.xml");
+}
+
 return fail;

@@ -1,0 +1,106 @@
+name: App update
+
+# Daily: when a new SamsungMapleFin TV app release is published, embed it in a new plugin release, so
+# Jellyfin servers pick it up as a plugin update and the TVs update themselves from
+# /SamsungMapleFin/App/*. Updates app-version.txt, bumps the plugin patch version, builds and checks
+# all targets, commits "app: SamsungMapleFin <ver>", tags and runs the release. No extra secrets: the
+# app repository is public. On failure: one issue "Plugin build fails with app <ver>".
+on:
+  schedule:
+    - cron: '41 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plugin-auto-release
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      issues: write
+    outputs:
+      tag: ${{ steps.commit.outputs.tag }}
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      DOTNET_NOLOGO: 1
+      GH_TOKEN: ${{ github.token }}
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Latest app release
+        id: app
+        run: |
+          LATEST=$(gh api repos/SamsungMapleFin/samsung-maplefin/releases/latest --jq .tag_name)
+          PINNED=$(tr -d ' \n' < app-version.txt)
+          echo "app: pinned $PINNED, latest $LATEST"
+          if [ -n "$LATEST" ] && [ "$LATEST" != "$PINNED" ]; then
+            echo "$LATEST" > app-version.txt
+            echo "latest=$LATEST" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::the plugin already ships app $PINNED"
+          fi
+
+      - uses: actions/setup-dotnet@v4
+        if: steps.app.outputs.latest != ''
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build and check all targets
+        id: build
+        if: steps.app.outputs.latest != ''
+        run: |
+          ok=yes
+          { tools/fetch-jellyfin-libs.sh && ./build.sh; } > build.log 2>&1 || ok=no
+          tail -40 build.log
+          echo "ok=$ok" >> "$GITHUB_OUTPUT"
+
+      - name: Report the failure in an issue
+        if: steps.build.outputs.ok == 'no'
+        env:
+          LATEST: ${{ steps.app.outputs.latest }}
+        run: |
+          TITLE="Plugin build fails with app $LATEST"
+          { echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"; echo; echo '```'; tail -80 build.log; echo '```'; } > issue.md
+          NUM=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$TITLE\" in:title" --json number,title \
+                  --jq ".[] | select(.title == \"$TITLE\") | .number" | head -1)
+          if [ -n "$NUM" ]; then gh issue comment "$NUM" --repo "$GITHUB_REPOSITORY" --body-file issue.md
+          else gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body-file issue.md; fi
+          exit 1
+
+      - name: Bump the version, commit and tag
+        if: steps.build.outputs.ok == 'yes'
+        id: commit
+        env:
+          LATEST: ${{ steps.app.outputs.latest }}
+        run: |
+          CSPROJ=src/SamsungMapleFin/SamsungMapleFin.csproj
+          OLD=$(sed -n 's/.*<Version>\([0-9.]*\)<\/Version>.*/\1/p' "$CSPROJ")
+          IFS=. read -r a b c _ <<< "$OLD"
+          NEW="$a.$b.$((c + 1))"
+          sed -i "s#<Version>[^<]*</Version>#<Version>$NEW.0</Version>#" "$CSPROJ"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app-version.txt "$CSPROJ"
+          git commit -m "app: SamsungMapleFin ${LATEST#v}" -m "Plugin $NEW ships TV app ${LATEST#v}."
+          git tag "v$NEW"
+          git push origin HEAD:main "v$NEW"
+          echo "tag=v$NEW" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: update
+    if: needs.update.outputs.tag != ''
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.update.outputs.tag }}
+    secrets:
+      PAGES_DEPLOY_KEY: ${{ secrets.PAGES_DEPLOY_KEY }}

@@ -3,7 +3,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <AssemblyName>SamsungMapleFin</AssemblyName>
     <RootNamespace>SamsungMapleFin</RootNamespace>
-    <Version>0.2.2.0</Version>
+    <Version>0.2.3.0</Version>
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
@@ -15,6 +15,10 @@
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <!-- The TV app (release widget zip), served at /SamsungMapleFin/App/*: tools/fetch-app.sh puts it here. -->
+  <ItemGroup Condition="Exists('App/widget.zip')">
+    <EmbeddedResource Include="App/widget.zip" LogicalName="SamsungMapleFin.App.widget.zip" />
   </ItemGroup>
 
   <!-- Stable Jellyfin: the official NuGet packages, like the plugin template. Compile-time only:

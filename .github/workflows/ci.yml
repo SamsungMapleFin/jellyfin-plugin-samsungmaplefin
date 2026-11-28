@@ -35,6 +35,8 @@ jobs:
 
       # every target of jellyfin-targets.txt: build + self-check on synthetic fixtures + package
       - name: Build, check and package all targets
+        env:
+          GITHUB_TOKEN: ${{ github.token }}   # for the app release lookup (tools/fetch-app.sh)
         run: ./build.sh
 
       - uses: actions/upload-artifact@v4

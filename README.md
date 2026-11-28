@@ -35,6 +35,31 @@ With the plugin the TV plays one continuous stream.
 | Cannot decode Jellyfin's large trickplay tile sheets (e.g. 3200x1460 JPEG) | only whole sheets | single thumbnails cut out of the sheet on the server (small LRU cache) |
 | Very long playlist URLs and large playlists are slow to parse in the 2010 JS engine | full query string per segment | short segment URIs (`?q=<key>`, resolved on the server) and `JcInfo=1`, a ~200-byte answer with just the start point and the first segment |
 
+## How updates work
+
+```
+ GitHub releases ──► plugin repository ──────► Jellyfin server ──────────► TV
+ (app + plugin)      samsungmaplefin.github.io  Dashboard → Plugins        SamsungMapleFin app
+                     /manifest.json             (update / auto-update)     loads the newest app
+                     one build per Jellyfin     plugin serves the app at   from the plugin on start
+                     version                    /SamsungMapleFin/App/*     (bundled copy = fallback)
+```
+
+- **Server plugin.** Install it once from the repository URL. New versions appear in Jellyfin under
+  Dashboard → Plugins (installed automatically if *auto-update* is enabled for the plugin). New plugin
+  versions are built and released automatically when
+  1. a new **TV app** version is released (daily check, `app-update.yml`): the plugin ships the app;
+  2. a new **stable Jellyfin** is published (daily check, `jellyfin-update.yml`): a build with the new
+     `targetAbi` is added; Jellyfin picks the build that matches the server, older builds stay available;
+  3. the app's **translations** change (weekly sync from jellyfin-web in the app repository → new app release → 1.).
+- **TV app.** Installed once on the TV with the developer sync. From then on the TV app checks
+  `/SamsungMapleFin/App/manifest.json` on start and loads the newer app from the plugin, falling back to the
+  copy built into the widget if that fails (coming with the next app release: the "shell" described in the
+  app's `docs/self-update.md`; the plugin side is live from plugin 0.2.3). Without the plugin, updating
+  the TV app means syncing the widget again.
+- **Versions.** The plugin version is shown in Dashboard → Plugins; the TV app version under Settings on
+  the TV; `GET /SamsungMapleFin/Info` returns both (`Version`, `AppVersion`).
+
 ## Safety
 
 The plugin only **adds routes** under `/SamsungMapleFin/*` (plus the aliases below). There is no middleware,
@@ -116,7 +141,8 @@ Uninstall it in the Dashboard, or delete the `SamsungMapleFin_*` folder, and res
 
 ## Endpoints
 
-All routes answer `GET` and `HEAD` (Trickplay: `GET`). They are also available under the aliases
+All routes answer `GET` and `HEAD` (Trickplay: `GET`). The `App/*` routes are public static files of
+the TV app (no user data), so they need no authentication. They are also available under the aliases
 **`/MapleFin/*`** and **`/JellyCast/*`** (the latter for app versions up to 0.5.19).
 
 | Route | What it does |
@@ -126,6 +152,9 @@ All routes answer `GET` and `HEAD` (Trickplay: `GET`). They are also available u
 | `/SamsungMapleFin/Hls/{itemId}/master.m3u8?<query>` | `/Videos/{itemId}/master.m3u8` reduced to `PROGRAM-ID` / `BANDWIDTH` variants that point to the plugin's `main.m3u8`; trickplay / `IMAGE` entries dropped |
 | `/SamsungMapleFin/Hls/{itemId}/seg/{playlistId}/{segmentId}.ts?<query>` | `/Videos/{itemId}/hls1/{playlistId}/{segmentId}.ts`, streamed with `Content-Length` and the SPS fix; `HEAD` is answered without starting a transcode |
 | `/SamsungMapleFin/Trickplay/{itemId}/{width}/{index}.jpg?MediaSourceId=&w=&h=&tx=&ty=` | One trickplay thumbnail: `index` = media time / interval, `w`×`h` = thumbnail size, `tx`×`ty` = tiles per sheet (from the item's `Trickplay` info) |
+| `/SamsungMapleFin/App/manifest.json` | Anonymous. The TV app shipped with this plugin build: `{"name","version","minShell","files":{path:{size,sha1}},"base","zip"}` (format: the app's [`docs/self-update.md`](https://github.com/SamsungMapleFin/samsung-maplefin/blob/main/docs/self-update.md)); `Cache-Control: no-cache` |
+| `/SamsungMapleFin/App/{path}` | Anonymous. Every file of the app (`app.js`, `app.css`, `img/…`, `i18n/…`) with its content type, `ETag` (SHA-1, `If-None-Match` → 304) and `Cache-Control: public, max-age=86400`; query strings are ignored |
+| `/SamsungMapleFin/App/widget.zip`, `/SamsungMapleFin/App/widgetlist.xml` | Anonymous. The release widget zip and a `widgetlist.xml` pointing at it on this server (the TV's developer sync itself needs port 80, see the app's `tools/serve-widget.py --from-jellyfin`) |
 
 Authentication is Jellyfin's own. The TV player cannot send headers, so pass the token as `ApiKey=<token>`
 in the query (`api_key` is rejected by Jellyfin's HLS endpoints).
@@ -152,6 +181,9 @@ tools/fetch-jellyfin-libs.sh        # only for "docker" targets: Jellyfin DLLs -
 ./build.sh [https://host/path]      # every target: build + self-check + package
 TARGETS=stable ./build.sh           # just the stable (NuGet) build, no Docker needed
 ```
+
+`build.sh` also embeds the TV app: `tools/fetch-app.sh` downloads the release pinned in
+[`app-version.txt`](app-version.txt) (or takes a local zip: `APP=path/to/widget.zip ./build.sh`; `APP=none` builds without it).
 
 Stable targets reference the `Jellyfin.Controller` and `Jellyfin.Model` NuGet packages (compile time only,
 `ExcludeAssets=runtime`). Unstable Jellyfin is not on NuGet, so that target compiles against the
@@ -185,6 +217,7 @@ dotnet run --project tests/SamsungMapleFin.Check -- tests/fixtures/seg.ts tests/
 |---|---|---|
 | `ci.yml` | push / pull request | builds and self-checks every target, uploads `dist/` as an artifact |
 | `release.yml` | tag `v<major>.<minor>.<patch>` | builds every target with that version, creates a GitHub release (one zip per target + `manifest.json`, changelog from the commits since the previous tag) and adds the new versions to `manifest.json` on the `manifest` branch and on the website (secret `PAGES_DEPLOY_KEY`: the private half of a read-write deploy key of `SamsungMapleFin/samsungmaplefin.github.io`) |
+| `app-update.yml` | **daily** (05:41 UTC), manual | when a new TV app release is published: pins it in `app-version.txt`, bumps the plugin patch version, builds and checks all targets, commits `app: SamsungMapleFin <ver>`, tags and runs the release. On failure one issue "Plugin build fails with app &lt;ver&gt;" |
 | `jellyfin-update.yml` | **daily** (05:23 UTC), manual | checks NuGet for a new stable Jellyfin and Docker Hub for a newer unstable version. If one appeared, updates `jellyfin-targets.txt` (`targetAbi` = `<major>.<minor>.0.0`), builds and self-checks all targets, bumps the plugin version (minor for a new Jellyfin major/minor, patch otherwise), commits `build: Jellyfin <ver>`, tags and runs the release, so the new build is in the repository the same day. Older versions stay in the manifest. On failure it opens (or comments on) one issue "Build fails against Jellyfin &lt;ver&gt;" instead |
 
 ## Limitations

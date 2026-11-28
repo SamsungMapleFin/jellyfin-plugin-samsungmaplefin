@@ -26,3 +26,6 @@ lib/
 !tests/fixtures/*.m3u8
 tests/fixtures/*.patched.ts
 /out/
+
+# TV app embedded at build time (tools/fetch-app.sh)
+src/SamsungMapleFin/App/

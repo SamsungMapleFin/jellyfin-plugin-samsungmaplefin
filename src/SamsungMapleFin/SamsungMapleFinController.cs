@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Net;
 using System.Net.Http;
 using System.Net.Mime;
@@ -49,12 +50,91 @@ public class SamsungMapleFinController : ControllerBase
     [Produces(MediaTypeNames.Application.Json)]
     public ActionResult<object> Info()
     {
+        var app = AppBundle.Current;
+        var features = new List<string> { "hls-v2-playlist", "hls-master-v2", "segment-head", "sps-constraint-fix", "start-sec", "trickplay-thumb" };
+        if (app is not null)
+        {
+            features.Add("app");
+        }
+
         return new
         {
             Name = "SamsungMapleFin",
             Version = typeof(Plugin).Assembly.GetName().Version?.ToString(),
-            Features = new[] { "hls-v2-playlist", "hls-master-v2", "segment-head", "sps-constraint-fix", "start-sec", "trickplay-thumb" }
+            AppVersion = app?.Version,
+            Features = features
         };
+    }
+
+    /// <summary>
+    /// The TV app shipped with this plugin build (public static files, no user data, so no auth):
+    /// App/manifest.json (version + files with size/SHA-1), App/widget.zip, App/widgetlist.xml and every
+    /// file of the widget (App/app.js, App/img/..., App/i18n/...). ETag = SHA-1; manifest.json no-cache.
+    /// </summary>
+    [HttpGet("App/{**path}")]
+    [HttpHead("App/{**path}")]
+    [AllowAnonymous]
+    public IActionResult App([FromRoute] string? path)
+    {
+        var app = AppBundle.Current;
+        if (app is null)
+        {
+            return NotFound();
+        }
+
+        string appBase = PublicBase() + "/SamsungMapleFin/App/";
+        byte[] data;
+        string type;
+        string etag;
+        switch (path ?? string.Empty)
+        {
+            case "manifest.json":
+                data = Encoding.UTF8.GetBytes(app.ManifestJson(appBase));
+                type = "application/json; charset=utf-8";
+                etag = app.ZipSha1 + "-m";
+                break;
+            case "widget.zip":
+                data = app.Zip;
+                type = "application/zip";
+                etag = app.ZipSha1;
+                break;
+            case "widgetlist.xml":
+                data = Encoding.UTF8.GetBytes(app.WidgetList(appBase + "widget.zip"));
+                type = "application/xml; charset=utf-8";
+                etag = app.ZipSha1 + "-w";
+                break;
+            default:
+                var f = app.Get(path ?? string.Empty);
+                if (f is null)
+                {
+                    return NotFound();
+                }
+
+                data = f.Data;
+                type = f.ContentType;
+                etag = f.Sha1;
+                break;
+        }
+
+        string quoted = "\"" + etag + "\"";
+        Response.Headers.ETag = quoted;
+        // the manifest is revalidated every time (it announces new versions); the shell adds ?v=<version>
+        // to the other files, so they may be cached
+        Response.Headers.CacheControl = path == "manifest.json" ? "no-cache" : "public, max-age=86400";
+        Response.Headers["Access-Control-Allow-Origin"] = "*";
+        if (Request.Headers.IfNoneMatch.ToString() == quoted)
+        {
+            return StatusCode(StatusCodes.Status304NotModified);
+        }
+
+        if (HttpMethods.IsHead(Request.Method))
+        {
+            Response.ContentType = type;
+            Response.ContentLength = data.Length;
+            return new EmptyResult();
+        }
+
+        return File(data, type);
     }
 
     /// <summary>Jellyfin main.m3u8 rewritten to HLS protocol v2.</summary>

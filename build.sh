@@ -11,6 +11,7 @@
 #   TARGETS="stable dev"  build only these targets (default: all)
 #   CHANGELOG=<text>      changelog entry in the manifest
 #   SKIP_CHECK=1          skip the self-check (tests/SamsungMapleFin.Check on tests/fixtures)
+#   APP=<tag|zip>         TV app to embed (default: app-version.txt; APP=none builds without it)
 # Docker targets need tools/fetch-jellyfin-libs.sh first; NuGet targets need nothing.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -27,6 +28,12 @@ if ! command -v dotnet >/dev/null; then
 fi
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 
+if [ "${APP:-}" = none ]; then
+  rm -f src/SamsungMapleFin/App/widget.zip
+else
+  tools/fetch-app.sh ${APP:-}
+fi
+
 TS=$(date -u +%Y-%m-%dT%H:%M:%S.0000000Z)
 rm -rf dist && mkdir -p dist/parts
 built=0
@@ -38,9 +45,10 @@ while read -r name source jf abi rev image; do
   if [ "$source" = docker ] && [ ! -f "lib/$name/MediaBrowser.Controller.dll" ]; then
     echo "lib/$name/ is empty: run tools/fetch-jellyfin-libs.sh $name" >&2; exit 1
   fi
-  props=(-p:JellyfinTarget="$name" -p:JellyfinSource="$source" -p:JellyfinVersion="$jf")
-  dotnet build -c Release -v quiet -nologo "${props[@]}" \
-    -p:Version="$VER" -p:AssemblyVersion="$VER" -p:FileVersion="$VER" "$CSPROJ"
+  # the same properties for build and self-check (dotnet run rebuilds the plugin project)
+  props=(-p:JellyfinTarget="$name" -p:JellyfinSource="$source" -p:JellyfinVersion="$jf"
+         -p:Version="$VER" -p:AssemblyVersion="$VER" -p:FileVersion="$VER")
+  dotnet build -c Release -v quiet -nologo "${props[@]}" "$CSPROJ"
   if [ -z "${SKIP_CHECK:-}" ]; then
     fx=$(mktemp -d)
     cp tests/fixtures/seg.ts tests/fixtures/main.m3u8 tests/fixtures/master.m3u8 "$fx/"

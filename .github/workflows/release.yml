@@ -63,6 +63,8 @@ jobs:
 
       # all targets: build + self-check + package; manifest sourceUrls point at this release's assets
       - name: Build, check and package all targets
+        env:
+          GITHUB_TOKEN: ${{ github.token }}   # for the app release lookup (tools/fetch-app.sh)
         run: ./build.sh "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
 
       - name: Verify the manifest
@@ -76,6 +78,8 @@ jobs:
               print("ok", v["version"], v["targetAbi"], v["sourceUrl"])
           PY
           {
+            echo
+            echo "Ships the SamsungMapleFin TV app **$(tr -d ' \n' < app-version.txt)** (served at \`/SamsungMapleFin/App/\`)."
             echo
             echo "| Plugin version | Jellyfin (targetAbi) |"
             echo "|---|---|"
