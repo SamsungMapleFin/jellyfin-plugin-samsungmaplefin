@@ -9,6 +9,22 @@
     "imageUrl": "",
     "versions": [
       {
+        "version": "0.2.2.1",
+        "changelog": "Build for the latest stable Jellyfin and the unstable branch (Jellyfin 13.0.0)",
+        "targetAbi": "13.0.0.0",
+        "sourceUrl": "https://github.com/SamsungMapleFin/jellyfin-plugin-samsungmaplefin/releases/download/v0.2.2/samsungmaplefin_0.2.2.1.zip",
+        "checksum": "2f9ef1eb19c47df464a924e543b688ea",
+        "timestamp": "2026-11-28T18:43:28.0000000Z"
+      },
+      {
+        "version": "0.2.2.0",
+        "changelog": "Build for the latest stable Jellyfin and the unstable branch (Jellyfin 12.4.0)",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/SamsungMapleFin/jellyfin-plugin-samsungmaplefin/releases/download/v0.2.2/samsungmaplefin_0.2.2.0.zip",
+        "checksum": "74d9e8ba87c6504aa4dc67f66ee722fb",
+        "timestamp": "2026-11-28T18:43:28.0000000Z"
+      },
+      {
         "version": "0.2.1.0",
         "changelog": "README: PAGES_DEPLOY_KEY is a deploy key; Release: publish the website manifest with a deploy key (PAGES_DEPLOY_KEY); jellyfin-update: fix the step conditions; jellyfin-update: handle two-part Jellyfin release tags; Add a weekly check for new Jellyfin releases; Initial import of the SamsungMapleFin Jellyfin plugin 0.2.1",
         "targetAbi": "13.0.0.0",
