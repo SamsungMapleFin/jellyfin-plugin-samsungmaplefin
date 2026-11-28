@@ -42,6 +42,8 @@ jobs:
         run: |
           PINNED=$(sed -n 's/^JELLYFIN_VERSION=//p' tools/fetch-jellyfin-libs.sh)
           LATEST=$(gh api repos/jellyfin/jellyfin/releases/latest --jq .tag_name | sed 's/^v//')
+          # release tags may be "12.4": normalise to major.minor.patch
+          case "$LATEST" in *.*.*) ;; *.*) LATEST=$LATEST.0 ;; esac
           echo "pinned: $PINNED, latest stable: $LATEST"
           if [ -z "$PINNED" ] || [ -z "$LATEST" ]; then
             echo "::warning::could not determine the pinned or the latest Jellyfin version"
