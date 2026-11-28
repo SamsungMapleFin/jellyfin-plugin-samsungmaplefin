@@ -1,0 +1,107 @@
+name: Release
+
+# On a tag v<major>.<minor>.<patch>[.<rev>]: build the plugin with that version, create a GitHub
+# release with the zip + manifest.json, and add the version to the plugin repository manifests that
+# Jellyfin uses as repository URL:
+#   https://samsungmaplefin.github.io/manifest.json   (website repo; needs the secret PAGES_TOKEN: a
+#       fine-grained token with "Contents: read and write" on SamsungMapleFin/samsungmaplefin.github.io)
+#   https://raw.githubusercontent.com/<owner>/<repo>/manifest/manifest.json   (branch `manifest`, always)
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      DOTNET_NOLOGO: 1
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Version from tag
+        run: |
+          VER=${TAG#v}
+          case "$VER" in
+            *.*.*.*) ;;
+            *.*.*) VER=$VER.0 ;;
+            *) echo "::error::tag $TAG is not v<major>.<minor>.<patch>"; exit 1 ;;
+          esac
+          echo "VERSION=$VER" >> "$GITHUB_ENV"
+
+      - name: Fetch Jellyfin assemblies (pinned Docker image)
+        run: tools/fetch-jellyfin-libs.sh
+
+      - name: Changelog
+        run: |
+          .github/scripts/changelog.sh "$TAG" > notes.md
+          cat notes.md
+          # one line for the Jellyfin plugin catalog
+          PREV=$(git describe --tags --abbrev=0 "$TAG^" 2>/dev/null || true)
+          LINE=$(git log --no-merges --format=%s ${PREV:+$PREV..}$TAG | head -20 | paste -sd ';' | sed 's/;/; /g')
+          echo "CHANGELOG=${LINE:-Release $VERSION}" >> "$GITHUB_ENV"
+
+      - name: Build + package
+        run: ./build.sh "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+
+      - name: Self-check on synthetic fixtures
+        run: |
+          mkdir -p "$RUNNER_TEMP/fx"
+          cp tests/fixtures/seg.ts tests/fixtures/main.m3u8 tests/fixtures/master.m3u8 "$RUNNER_TEMP/fx/"
+          dotnet run -c Release --project tests/SamsungMapleFin.Check -- \
+            "$RUNNER_TEMP/fx/seg.ts" "$RUNNER_TEMP/fx/main.m3u8" "$RUNNER_TEMP/fx/master.m3u8"
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$TAG" "dist/samsungmaplefin_$VERSION.zip" dist/manifest.json \
+            --repo "$GITHUB_REPOSITORY" --title "SamsungMapleFin plugin $VERSION" --notes-file notes.md
+
+      - name: Update the plugin repository manifest (branch `manifest`)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          work=$(mktemp -d)
+          if git fetch origin manifest; then
+            git worktree add "$work" origin/manifest
+            git -C "$work" checkout -B manifest
+          else
+            git worktree add --detach "$work"
+            git -C "$work" checkout --orphan manifest
+            git -C "$work" rm -rfq .
+          fi
+          python3 -I tools/merge-manifest.py dist/manifest.json "$work/manifest.json" > "$RUNNER_TEMP/manifest.json"
+          cp "$RUNNER_TEMP/manifest.json" "$work/manifest.json"
+          git -C "$work" add manifest.json
+          git -C "$work" commit -m "manifest: add $VERSION"
+          git -C "$work" push origin manifest
+
+      - name: Update the manifest on the website (samsungmaplefin.github.io)
+        env:
+          PAGES_TOKEN: ${{ secrets.PAGES_TOKEN }}
+          PAGES_REPO: SamsungMapleFin/samsungmaplefin.github.io
+        run: |
+          if [ -z "$PAGES_TOKEN" ]; then
+            echo "::notice::secret PAGES_TOKEN not set: website manifest not updated (the manifest branch was)"
+            exit 0
+          fi
+          site=$(mktemp -d)
+          git clone -q --depth 1 "https://x-access-token:${PAGES_TOKEN}@github.com/${PAGES_REPO}.git" "$site"
+          python3 -I tools/merge-manifest.py dist/manifest.json "$site/manifest.json" > "$RUNNER_TEMP/site-manifest.json"
+          cp "$RUNNER_TEMP/site-manifest.json" "$site/manifest.json"
+          git -C "$site" config user.name "github-actions[bot]"
+          git -C "$site" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C "$site" add manifest.json
+          git -C "$site" commit -m "manifest: SamsungMapleFin plugin $VERSION"
+          git -C "$site" push -q origin HEAD

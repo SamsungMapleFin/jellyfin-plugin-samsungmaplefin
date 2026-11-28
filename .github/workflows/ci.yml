@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      DOTNET_NOLOGO: 1
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Cache Jellyfin assemblies
+        id: libs
+        uses: actions/cache@v4
+        with:
+          path: lib
+          key: jellyfin-libs-${{ hashFiles('tools/fetch-jellyfin-libs.sh') }}
+
+      - name: Fetch Jellyfin assemblies (pinned Docker image)
+        if: steps.libs.outputs.cache-hit != 'true'
+        run: tools/fetch-jellyfin-libs.sh
+
+      - name: Build + package
+        run: ./build.sh
+
+      - name: Self-check (SPS patch, playlist rewriting) on synthetic fixtures
+        run: |
+          mkdir -p "$RUNNER_TEMP/fx"
+          cp tests/fixtures/seg.ts tests/fixtures/main.m3u8 tests/fixtures/master.m3u8 "$RUNNER_TEMP/fx/"
+          dotnet run -c Release --project tests/SamsungMapleFin.Check -- \
+            "$RUNNER_TEMP/fx/seg.ts" "$RUNNER_TEMP/fx/main.m3u8" "$RUNNER_TEMP/fx/master.m3u8"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: samsungmaplefin-plugin-${{ github.sha }}
+          path: dist/
+          retention-days: 30

@@ -1,0 +1,68 @@
+#EXTM3U
+#EXT-X-PLAYLIST-TYPE:VOD
+#EXT-X-VERSION:3
+#EXT-X-TARGETDURATION:7
+#EXT-X-MEDIA-SEQUENCE:0
+#EXTINF:6.006000, nodesc
+hls1/main/0.ts?MediaSourceId=abc&VideoCodec=h264&AudioCodec=aac&AudioStreamIndex=1&VideoBitrate=5000000&AudioBitrate=192000&PlaySessionId=ps1&ApiKey=TOKEN&SegmentContainer=ts&SegmentLength=6&runtimeTicks=0&actualSegmentLengthTicks=60060000
+#EXTINF:6.006000, nodesc
+hls1/main/1.ts?MediaSourceId=abc&VideoCodec=h264&AudioCodec=aac&AudioStreamIndex=1&VideoBitrate=5000000&AudioBitrate=192000&PlaySessionId=ps1&ApiKey=TOKEN&SegmentContainer=ts&SegmentLength=6&runtimeTicks=60060000&actualSegmentLengthTicks=60060000
+#EXTINF:6.006000, nodesc
+hls1/main/2.ts?MediaSourceId=abc&VideoCodec=h264&AudioCodec=aac&AudioStreamIndex=1&VideoBitrate=5000000&AudioBitrate=192000&PlaySessionId=ps1&ApiKey=TOKEN&SegmentContainer=ts&SegmentLength=6&runtimeTicks=120120000&actualSegmentLengthTicks=60060000
+#EXTINF:6.006000, nodesc
+hls1/main/3.ts?MediaSourceId=abc&VideoCodec=h264&AudioCodec=aac&AudioStreamIndex=1&VideoBitrate=5000000&AudioBitrate=192000&PlaySessionId=ps1&ApiKey=TOKEN&SegmentContainer=ts&SegmentLength=6&runtimeTicks=180180000&actualSegmentLengthTicks=60060000
+#EXTINF:6.006000, nodesc
+hls1/main/4.ts?MediaSourceId=abc&VideoCodec=h264&AudioCodec=aac&AudioStreamIndex=1&VideoBitrate=5000000&AudioBitrate=192000&PlaySessionId=ps1&ApiKey=TOKEN&SegmentContainer=ts&SegmentLength=6&runtimeTicks=240240000&actualSegmentLengthTicks=60060000
+#EXTINF:6.006000, nodesc
+hls1/main/5.ts?MediaSourceId=abc&VideoCodec=h264&AudioCodec=aac&AudioStreamIndex=1&VideoBitrate=5000000&AudioBitrate=192000&PlaySessionId=ps1&ApiKey=TOKEN&SegmentContainer=ts&SegmentLength=6&runtimeTicks=300300000&actualSegmentLengthTicks=60060000
+#EXTINF:6.006000, nodesc
+hls1/main/6.ts?MediaSourceId=abc&VideoCodec=h264&AudioCodec=aac&AudioStreamIndex=1&VideoBitrate=5000000&AudioBitrate=192000&PlaySessionId=ps1&ApiKey=TOKEN&SegmentContainer=ts&SegmentLength=6&runtimeTicks=360360000&actualSegmentLengthTicks=60060000
+#EXTINF:6.006000, nodesc
+hls1/main/7.ts?MediaSourceId=abc&VideoCodec=h264&AudioCodec=aac&AudioStreamIndex=1&VideoBitrate=5000000&AudioBitrate=192000&PlaySessionId=ps1&ApiKey=TOKEN&SegmentContainer=ts&SegmentLength=6&runtimeTicks=420420000&actualSegmentLengthTicks=60060000
+#EXTINF:6.006000, nodesc
+hls1/main/8.ts?MediaSourceId=abc&VideoCodec=h264&AudioCodec=aac&AudioStreamIndex=1&VideoBitrate=5000000&AudioBitrate=192000&PlaySessionId=ps1&ApiKey=TOKEN&SegmentContainer=ts&SegmentLength=6&runtimeTicks=480480000&actualSegmentLengthTicks=60060000
+#EXTINF:6.006000, nodesc
+hls1/main/9.ts?MediaSourceId=abc&VideoCodec=h264&AudioCodec=aac&AudioStreamIndex=1&VideoBitrate=5000000&AudioBitrate=192000&PlaySessionId=ps1&ApiKey=TOKEN&SegmentContainer=ts&SegmentLength=6&runtimeTicks=540540000&actualSegmentLengthTicks=60060000
+#EXTINF:6.006000, nodesc
+hls1/main/10.ts?MediaSourceId=abc&VideoCodec=h264&AudioCodec=aac&AudioStreamIndex=1&VideoBitrate=5000000&AudioBitrate=192000&PlaySessionId=ps1&ApiKey=TOKEN&SegmentContainer=ts&SegmentLength=6&runtimeTicks=600600000&actualSegmentLengthTicks=60060000
+#EXTINF:6.006000, nodesc
+hls1/main/11.ts?MediaSourceId=abc&VideoCodec=h264&AudioCodec=aac&AudioStreamIndex=1&VideoBitrate=5000000&AudioBitrate=192000&PlaySessionId=ps1&ApiKey=TOKEN&SegmentContainer=ts&SegmentLength=6&runtimeTicks=660660000&actualSegmentLengthTicks=60060000
+#EXTINF:6.006000, nodesc
+hls1/main/12.ts?MediaSourceId=abc&VideoCodec=h264&AudioCodec=aac&AudioStreamIndex=1&VideoBitrate=5000000&AudioBitrate=192000&PlaySessionId=ps1&ApiKey=TOKEN&SegmentContainer=ts&SegmentLength=6&runtimeTicks=720720000&actualSegmentLengthTicks=60060000
+#EXTINF:6.006000, nodesc
+hls1/main/13.ts?MediaSourceId=abc&VideoCodec=h264&AudioCodec=aac&AudioStreamIndex=1&VideoBitrate=5000000&AudioBitrate=192000&PlaySessionId=ps1&ApiKey=TOKEN&SegmentContainer=ts&SegmentLength=6&runtimeTicks=780780000&actualSegmentLengthTicks=60060000
+#EXTINF:6.006000, nodesc
+hls1/main/14.ts?MediaSourceId=abc&VideoCodec=h264&AudioCodec=aac&AudioStreamIndex=1&VideoBitrate=5000000&AudioBitrate=192000&PlaySessionId=ps1&ApiKey=TOKEN&SegmentContainer=ts&SegmentLength=6&runtimeTicks=840840000&actualSegmentLengthTicks=60060000
+#EXTINF:6.006000, nodesc
+hls1/main/15.ts?MediaSourceId=abc&VideoCodec=h264&AudioCodec=aac&AudioStreamIndex=1&VideoBitrate=5000000&AudioBitrate=192000&PlaySessionId=ps1&ApiKey=TOKEN&SegmentContainer=ts&SegmentLength=6&runtimeTicks=900900000&actualSegmentLengthTicks=60060000
+#EXTINF:6.006000, nodesc
+hls1/main/16.ts?MediaSourceId=abc&VideoCodec=h264&AudioCodec=aac&AudioStreamIndex=1&VideoBitrate=5000000&AudioBitrate=192000&PlaySessionId=ps1&ApiKey=TOKEN&SegmentContainer=ts&SegmentLength=6&runtimeTicks=960960000&actualSegmentLengthTicks=60060000
+#EXTINF:6.006000, nodesc
+hls1/main/17.ts?MediaSourceId=abc&VideoCodec=h264&AudioCodec=aac&AudioStreamIndex=1&VideoBitrate=5000000&AudioBitrate=192000&PlaySessionId=ps1&ApiKey=TOKEN&SegmentContainer=ts&SegmentLength=6&runtimeTicks=1021020000&actualSegmentLengthTicks=60060000
+#EXTINF:6.006000, nodesc
+hls1/main/18.ts?MediaSourceId=abc&VideoCodec=h264&AudioCodec=aac&AudioStreamIndex=1&VideoBitrate=5000000&AudioBitrate=192000&PlaySessionId=ps1&ApiKey=TOKEN&SegmentContainer=ts&SegmentLength=6&runtimeTicks=1081080000&actualSegmentLengthTicks=60060000
+#EXTINF:6.006000, nodesc
+hls1/main/19.ts?MediaSourceId=abc&VideoCodec=h264&AudioCodec=aac&AudioStreamIndex=1&VideoBitrate=5000000&AudioBitrate=192000&PlaySessionId=ps1&ApiKey=TOKEN&SegmentContainer=ts&SegmentLength=6&runtimeTicks=1141140000&actualSegmentLengthTicks=60060000
+#EXTINF:6.006000, nodesc
+hls1/main/20.ts?MediaSourceId=abc&VideoCodec=h264&AudioCodec=aac&AudioStreamIndex=1&VideoBitrate=5000000&AudioBitrate=192000&PlaySessionId=ps1&ApiKey=TOKEN&SegmentContainer=ts&SegmentLength=6&runtimeTicks=1201200000&actualSegmentLengthTicks=60060000
+#EXTINF:6.006000, nodesc
+hls1/main/21.ts?MediaSourceId=abc&VideoCodec=h264&AudioCodec=aac&AudioStreamIndex=1&VideoBitrate=5000000&AudioBitrate=192000&PlaySessionId=ps1&ApiKey=TOKEN&SegmentContainer=ts&SegmentLength=6&runtimeTicks=1261260000&actualSegmentLengthTicks=60060000
+#EXTINF:6.006000, nodesc
+hls1/main/22.ts?MediaSourceId=abc&VideoCodec=h264&AudioCodec=aac&AudioStreamIndex=1&VideoBitrate=5000000&AudioBitrate=192000&PlaySessionId=ps1&ApiKey=TOKEN&SegmentContainer=ts&SegmentLength=6&runtimeTicks=1321320000&actualSegmentLengthTicks=60060000
+#EXTINF:6.006000, nodesc
+hls1/main/23.ts?MediaSourceId=abc&VideoCodec=h264&AudioCodec=aac&AudioStreamIndex=1&VideoBitrate=5000000&AudioBitrate=192000&PlaySessionId=ps1&ApiKey=TOKEN&SegmentContainer=ts&SegmentLength=6&runtimeTicks=1381380000&actualSegmentLengthTicks=60060000
+#EXTINF:6.006000, nodesc
+hls1/main/24.ts?MediaSourceId=abc&VideoCodec=h264&AudioCodec=aac&AudioStreamIndex=1&VideoBitrate=5000000&AudioBitrate=192000&PlaySessionId=ps1&ApiKey=TOKEN&SegmentContainer=ts&SegmentLength=6&runtimeTicks=1441440000&actualSegmentLengthTicks=60060000
+#EXTINF:6.006000, nodesc
+hls1/main/25.ts?MediaSourceId=abc&VideoCodec=h264&AudioCodec=aac&AudioStreamIndex=1&VideoBitrate=5000000&AudioBitrate=192000&PlaySessionId=ps1&ApiKey=TOKEN&SegmentContainer=ts&SegmentLength=6&runtimeTicks=1501500000&actualSegmentLengthTicks=60060000
+#EXTINF:6.006000, nodesc
+hls1/main/26.ts?MediaSourceId=abc&VideoCodec=h264&AudioCodec=aac&AudioStreamIndex=1&VideoBitrate=5000000&AudioBitrate=192000&PlaySessionId=ps1&ApiKey=TOKEN&SegmentContainer=ts&SegmentLength=6&runtimeTicks=1561560000&actualSegmentLengthTicks=60060000
+#EXTINF:6.006000, nodesc
+hls1/main/27.ts?MediaSourceId=abc&VideoCodec=h264&AudioCodec=aac&AudioStreamIndex=1&VideoBitrate=5000000&AudioBitrate=192000&PlaySessionId=ps1&ApiKey=TOKEN&SegmentContainer=ts&SegmentLength=6&runtimeTicks=1621620000&actualSegmentLengthTicks=60060000
+#EXTINF:6.006000, nodesc
+hls1/main/28.ts?MediaSourceId=abc&VideoCodec=h264&AudioCodec=aac&AudioStreamIndex=1&VideoBitrate=5000000&AudioBitrate=192000&PlaySessionId=ps1&ApiKey=TOKEN&SegmentContainer=ts&SegmentLength=6&runtimeTicks=1681680000&actualSegmentLengthTicks=60060000
+#EXTINF:6.006000, nodesc
+hls1/main/29.ts?MediaSourceId=abc&VideoCodec=h264&AudioCodec=aac&AudioStreamIndex=1&VideoBitrate=5000000&AudioBitrate=192000&PlaySessionId=ps1&ApiKey=TOKEN&SegmentContainer=ts&SegmentLength=6&runtimeTicks=1741740000&actualSegmentLengthTicks=60060000
+#EXTINF:2.500000, nodesc
+hls1/main/30.ts?MediaSourceId=abc&VideoCodec=h264&AudioCodec=aac&AudioStreamIndex=1&VideoBitrate=5000000&AudioBitrate=192000&PlaySessionId=ps1&ApiKey=TOKEN&SegmentContainer=ts&SegmentLength=6&runtimeTicks=1801800000&actualSegmentLengthTicks=25000000
+#EXT-X-ENDLIST

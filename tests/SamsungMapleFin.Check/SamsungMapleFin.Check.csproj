@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Offline self-check: dotnet run [segment.ts] [main.m3u8] [master.m3u8] -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/SamsungMapleFin/SamsungMapleFin.csproj" />
+  </ItemGroup>
+</Project>

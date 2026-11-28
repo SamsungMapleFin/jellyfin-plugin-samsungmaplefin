@@ -1,0 +1,4 @@
+#EXTM3U
+#EXT-X-STREAM-INF:BANDWIDTH=5192000,AVERAGE-BANDWIDTH=5192000,VIDEO-RANGE=SDR,CODECS="avc1.640028,mp4a.40.2",RESOLUTION=1280x720,FRAME-RATE=23.976
+main.m3u8?MediaSourceId=abc&VideoCodec=h264&AudioCodec=aac&AudioStreamIndex=1&VideoBitrate=5000000&AudioBitrate=192000&PlaySessionId=ps1&ApiKey=TOKEN&SegmentContainer=ts&SegmentLength=6
+#EXT-X-IMAGE-STREAM-INF:BANDWIDTH=12000,RESOLUTION=320x180,CODECS="jpeg",URI="Trickplay/320/tiles.m3u8?MediaSourceId=abc&ApiKey=TOKEN"

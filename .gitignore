@@ -1,0 +1,28 @@
+# build output
+bin/
+obj/
+dist/
+*.zip
+
+# Jellyfin's own assemblies: fetched with tools/fetch-jellyfin-libs.sh, never committed
+lib/
+
+# local test data / secrets
+*.ts
+*.m3u8
+*.log
+.env
+.env.*
+.jellyfin_token
+
+# editors
+.vs/
+.vscode/
+.idea/
+*.swp
+
+# fixtures are synthetic test inputs (tests/fixtures/make-fixtures.py)
+!tests/fixtures/*.ts
+!tests/fixtures/*.m3u8
+tests/fixtures/*.patched.ts
+/out/
