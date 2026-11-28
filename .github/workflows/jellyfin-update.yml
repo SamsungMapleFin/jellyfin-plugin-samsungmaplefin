@@ -76,11 +76,11 @@ jobs:
           done
           if [ -z "$IMAGE" ]; then
             echo "no jellyfin/jellyfin image for $LATEST" | tee build.log
-            echo "ok=0" >> "$GITHUB_OUTPUT"
+            echo "ok=no" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
-          ok=1
+          ok=yes
           {
             tools/fetch-jellyfin-libs.sh "$IMAGE" &&
             ./build.sh &&
@@ -88,12 +88,12 @@ jobs:
             cp tests/fixtures/seg.ts tests/fixtures/main.m3u8 tests/fixtures/master.m3u8 "$RUNNER_TEMP/fx/" &&
             dotnet run -c Release --project tests/SamsungMapleFin.Check -- \
               "$RUNNER_TEMP/fx/seg.ts" "$RUNNER_TEMP/fx/main.m3u8" "$RUNNER_TEMP/fx/master.m3u8"
-          } > build.log 2>&1 || ok=0
+          } > build.log 2>&1 || ok=no
           tail -40 build.log
           echo "ok=$ok" >> "$GITHUB_OUTPUT"
 
       - name: Report the failure in an issue
-        if: steps.build.outputs.ok == '0'
+        if: steps.build.outputs.ok == 'no'
         env:
           LATEST: ${{ steps.cmp.outputs.latest }}
         run: |
@@ -118,7 +118,7 @@ jobs:
           echo "::warning::$TITLE (issue opened/updated)"
 
       - name: Pin the new Jellyfin, bump the version, commit and tag
-        if: steps.build.outputs.ok == '1'
+        if: steps.build.outputs.ok == 'yes'
         id: commit
         env:
           PINNED: ${{ steps.cmp.outputs.pinned }}
