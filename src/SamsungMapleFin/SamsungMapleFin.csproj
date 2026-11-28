@@ -3,25 +3,37 @@
     <TargetFramework>net10.0</TargetFramework>
     <AssemblyName>SamsungMapleFin</AssemblyName>
     <RootNamespace>SamsungMapleFin</RootNamespace>
-    <Version>0.2.1.0</Version>
-    <AssemblyVersion>0.2.1.0</AssemblyVersion>
-    <FileVersion>0.2.1.0</FileVersion>
+    <Version>0.2.2.0</Version>
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <!-- set by build.sh from jellyfin-targets.txt -->
+    <JellyfinSource Condition="'$(JellyfinSource)' == ''">nuget</JellyfinSource>
+    <JellyfinVersion Condition="'$(JellyfinVersion)' == ''">12.4.0</JellyfinVersion>
+    <JellyfinLib Condition="'$(JellyfinLib)' == ''">$(MSBuildThisFileDirectory)../../lib/$(JellyfinTarget)/</JellyfinLib>
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
-  <!-- Jellyfin 13.0.0 is not on NuGet: compile against the server's own assemblies (lib/), never copy them. -->
-  <ItemGroup>
-    <Reference Include="MediaBrowser.Common"><HintPath>../../lib/MediaBrowser.Common.dll</HintPath><Private>false</Private></Reference>
-    <Reference Include="MediaBrowser.Controller"><HintPath>../../lib/MediaBrowser.Controller.dll</HintPath><Private>false</Private></Reference>
-    <Reference Include="MediaBrowser.Model"><HintPath>../../lib/MediaBrowser.Model.dll</HintPath><Private>false</Private></Reference>
-    <Reference Include="Jellyfin.Data"><HintPath>../../lib/Jellyfin.Data.dll</HintPath><Private>false</Private></Reference>
-    <Reference Include="Jellyfin.Database.Implementations"><HintPath>../../lib/Jellyfin.Database.Implementations.dll</HintPath><Private>false</Private></Reference>
-    <Reference Include="SkiaSharp"><HintPath>../../lib/SkiaSharp.dll</HintPath><Private>false</Private></Reference>
-    <Reference Include="Jellyfin.Extensions"><HintPath>../../lib/Jellyfin.Extensions.dll</HintPath><Private>false</Private></Reference>
+
+  <!-- Stable Jellyfin: the official NuGet packages, like the plugin template. Compile-time only:
+       the server provides these assemblies at runtime. -->
+  <ItemGroup Condition="'$(JellyfinSource)' == 'nuget'">
+    <PackageReference Include="Jellyfin.Controller" Version="$(JellyfinVersion)" ExcludeAssets="runtime" />
+    <PackageReference Include="Jellyfin.Model" Version="$(JellyfinVersion)" ExcludeAssets="runtime" />
+    <!-- trickplay thumbnails use the server's SkiaSharp (same version as Jellyfin's Directory.Packages.props) -->
+    <PackageReference Include="SkiaSharp" Version="3.119.4" ExcludeAssets="runtime;native" />
+  </ItemGroup>
+
+  <!-- Jellyfin builds not on NuGet (unstable): the server's own DLLs, fetched by tools/fetch-jellyfin-libs.sh. -->
+  <ItemGroup Condition="'$(JellyfinSource)' == 'docker'">
+    <Reference Include="MediaBrowser.Common"><HintPath>$(JellyfinLib)MediaBrowser.Common.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="MediaBrowser.Controller"><HintPath>$(JellyfinLib)MediaBrowser.Controller.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="MediaBrowser.Model"><HintPath>$(JellyfinLib)MediaBrowser.Model.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Jellyfin.Data"><HintPath>$(JellyfinLib)Jellyfin.Data.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Jellyfin.Database.Implementations"><HintPath>$(JellyfinLib)Jellyfin.Database.Implementations.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="SkiaSharp"><HintPath>$(JellyfinLib)SkiaSharp.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Jellyfin.Extensions"><HintPath>$(JellyfinLib)Jellyfin.Extensions.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
 </Project>

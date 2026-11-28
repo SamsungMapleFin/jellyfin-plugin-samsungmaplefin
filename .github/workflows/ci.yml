@@ -22,26 +22,20 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Cache Jellyfin assemblies
+      - name: Cache Jellyfin assemblies of the docker targets
         id: libs
         uses: actions/cache@v4
         with:
           path: lib
-          key: jellyfin-libs-${{ hashFiles('tools/fetch-jellyfin-libs.sh') }}
+          key: jellyfin-libs-${{ hashFiles('jellyfin-targets.txt', 'tools/fetch-jellyfin-libs.sh') }}
 
-      - name: Fetch Jellyfin assemblies (pinned Docker image)
+      - name: Fetch Jellyfin assemblies (docker targets)
         if: steps.libs.outputs.cache-hit != 'true'
         run: tools/fetch-jellyfin-libs.sh
 
-      - name: Build + package
+      # every target of jellyfin-targets.txt: build + self-check on synthetic fixtures + package
+      - name: Build, check and package all targets
         run: ./build.sh
-
-      - name: Self-check (SPS patch, playlist rewriting) on synthetic fixtures
-        run: |
-          mkdir -p "$RUNNER_TEMP/fx"
-          cp tests/fixtures/seg.ts tests/fixtures/main.m3u8 tests/fixtures/master.m3u8 "$RUNNER_TEMP/fx/"
-          dotnet run -c Release --project tests/SamsungMapleFin.Check -- \
-            "$RUNNER_TEMP/fx/seg.ts" "$RUNNER_TEMP/fx/main.m3u8" "$RUNNER_TEMP/fx/master.m3u8"
 
       - uses: actions/upload-artifact@v4
         with:

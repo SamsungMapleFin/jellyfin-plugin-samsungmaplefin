@@ -1,0 +1,10 @@
+<Project>
+  <!-- One build per Jellyfin target (see jellyfin-targets.txt): separate obj/ and bin/ per target so
+       the NuGet and the Docker-DLL builds never share restore state. -->
+  <PropertyGroup>
+    <JellyfinTarget Condition="'$(JellyfinTarget)' == ''">stable</JellyfinTarget>
+    <BaseIntermediateOutputPath>obj/$(JellyfinTarget)/</BaseIntermediateOutputPath>
+    <BaseOutputPath>bin/$(JellyfinTarget)/</BaseOutputPath>
+    <DefaultItemExcludes>$(DefaultItemExcludes);obj/**;bin/**</DefaultItemExcludes>
+  </PropertyGroup>
+</Project>

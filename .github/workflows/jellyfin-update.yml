@@ -1,16 +1,17 @@
 name: Jellyfin update
 
-# Weekly: compare the latest stable Jellyfin server release with the version the plugin is built
-# against (JELLYFIN_VERSION in tools/fetch-jellyfin-libs.sh). When Jellyfin is newer:
-#   - fetch its assemblies from the jellyfin/jellyfin Docker image, build, run the self-check;
-#   - success: pin the new image + version, set targetAbi = <major>.<minor>.0.0, bump the plugin
-#     version (minor for a new Jellyfin major/minor, patch otherwise), commit "build: Jellyfin <ver>",
-#     tag, and run the release (the manifest keeps the older versions, so servers on older Jellyfin
-#     still get a compatible build);
-#   - failure: open (or comment on) one issue "Build fails against Jellyfin <ver>" with the log.
+# Daily: look for new Jellyfin releases and build for them automatically.
+#   - stable: the newest Jellyfin.Controller on NuGet (= latest stable server release)
+#   - dev:    the newest jellyfin/jellyfin unstable image (YYYYMMDDHH tag), if its server version is
+#             newer than the pinned one (nightlies of the same version are not rebuilt)
+# When a target changes (tools/update-targets.py edits jellyfin-targets.txt): build all targets and
+# run the self-check. On success: bump the plugin version (minor for a new Jellyfin major/minor, patch
+# otherwise), commit "build: Jellyfin <ver>", tag and run the release (new manifest entries with the
+# new targetAbi; older entries stay, so servers on older Jellyfin keep a compatible build).
+# On failure: open (or comment on) one issue "Build fails against Jellyfin <ver>".
 on:
   schedule:
-    - cron: '23 5 * * 2'
+    - cron: '23 5 * * *'
   workflow_dispatch:
 
 permissions:
@@ -37,70 +38,69 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Compare versions
-        id: cmp
+      - name: Latest Jellyfin releases
+        id: latest
         run: |
-          PINNED=$(sed -n 's/^JELLYFIN_VERSION=//p' tools/fetch-jellyfin-libs.sh)
-          LATEST=$(gh api repos/jellyfin/jellyfin/releases/latest --jq .tag_name | sed 's/^v//')
-          # release tags may be "12.4": normalise to major.minor.patch
-          case "$LATEST" in *.*.*) ;; *.*) LATEST=$LATEST.0 ;; esac
-          echo "pinned: $PINNED, latest stable: $LATEST"
-          if [ -z "$PINNED" ] || [ -z "$LATEST" ]; then
-            echo "::warning::could not determine the pinned or the latest Jellyfin version"
-            exit 0
+          STABLE=$(curl -sSf https://api.nuget.org/v3-flatcontainer/jellyfin.controller/index.json |
+            python3 -I -c 'import json,sys; v=[x for x in json.load(sys.stdin)["versions"] if "-" not in x]; print(max(v, key=lambda s: tuple(int(p) for p in s.split("."))))')
+          DEVTAG=$(curl -sSf 'https://hub.docker.com/v2/repositories/jellyfin/jellyfin/tags?page_size=100&ordering=last_updated' |
+            python3 -I -c 'import json,re,sys; t=[r["name"] for r in json.load(sys.stdin)["results"] if re.fullmatch(r"\d{10}", r["name"])]; print(max(t) if t else "")')
+          PINNED=$(awk '$1=="dev"{print $6}' jellyfin-targets.txt)
+          echo "stable on NuGet: $STABLE; newest unstable image: ${DEVTAG:-none}; pinned dev image: ${PINNED:-none}"
+          echo "stable=$STABLE" >> "$GITHUB_OUTPUT"
+          if [ -n "$DEVTAG" ] && [ "jellyfin/jellyfin:$DEVTAG" != "$PINNED" ]; then
+            echo "devimage=jellyfin/jellyfin:$DEVTAG" >> "$GITHUB_OUTPUT"
           fi
-          NEWEST=$(printf '%s\n%s\n' "$PINNED" "$LATEST" | sort -V | tail -1)
-          if [ "$LATEST" = "$PINNED" ] || [ "$NEWEST" = "$PINNED" ]; then
-            echo "::notice::built against Jellyfin $PINNED, latest stable is $LATEST: nothing to do"
-            exit 0
-          fi
-          echo "pinned=$PINNED" >> "$GITHUB_OUTPUT"
-          echo "latest=$LATEST" >> "$GITHUB_OUTPUT"
+
+      - name: Server version of the newest unstable image
+        id: dev
+        if: steps.latest.outputs.devimage != ''
+        env:
+          IMAGE: ${{ steps.latest.outputs.devimage }}
+        run: |
+          docker pull -q "$IMAGE" >/dev/null
+          cid=$(docker create "$IMAGE")
+          docker cp -q "$cid:/jellyfin/MediaBrowser.Controller.dll" "$RUNNER_TEMP/c.dll"
+          docker rm "$cid" >/dev/null
+          VER=$(strings -el "$RUNNER_TEMP/c.dll" | grep -A1 -x FileVersion | tail -1 | cut -d. -f1-3)
+          echo "$IMAGE: Jellyfin $VER"
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+
+      - name: Update jellyfin-targets.txt
+        id: targets
+        env:
+          STABLE: ${{ steps.latest.outputs.stable }}
+          DEVIMAGE: ${{ steps.latest.outputs.devimage }}
+          DEVVER: ${{ steps.dev.outputs.version }}
+        run: |
+          set -- ${STABLE:+--stable "$STABLE"}
+          if [ -n "$DEVIMAGE" ] && [ -n "$DEVVER" ]; then set -- "$@" --dev "$DEVIMAGE" "$DEVVER"; fi
+          python3 -I tools/update-targets.py "$@" | tee -a "$GITHUB_OUTPUT"
+          cat jellyfin-targets.txt
 
       - uses: actions/setup-dotnet@v4
-        if: steps.cmp.outputs.latest != ''
+        if: steps.targets.outputs.bump != ''
         with:
           dotnet-version: '10.0.x'
 
-      - name: Build and check against the new Jellyfin
-        if: steps.cmp.outputs.latest != ''
+      - name: Build and check all targets
         id: build
-        env:
-          LATEST: ${{ steps.cmp.outputs.latest }}
+        if: steps.targets.outputs.bump != ''
         run: |
-          set -o pipefail
-          # image tag: the exact version if published, else <major>.<minor>
-          IMAGE=""
-          for t in "$LATEST" "${LATEST%.*}"; do
-            if docker manifest inspect "jellyfin/jellyfin:$t" >/dev/null 2>&1; then IMAGE=jellyfin/jellyfin:$t; break; fi
-          done
-          if [ -z "$IMAGE" ]; then
-            echo "no jellyfin/jellyfin image for $LATEST" | tee build.log
-            echo "ok=no" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
           ok=yes
-          {
-            tools/fetch-jellyfin-libs.sh "$IMAGE" &&
-            ./build.sh &&
-            mkdir -p "$RUNNER_TEMP/fx" &&
-            cp tests/fixtures/seg.ts tests/fixtures/main.m3u8 tests/fixtures/master.m3u8 "$RUNNER_TEMP/fx/" &&
-            dotnet run -c Release --project tests/SamsungMapleFin.Check -- \
-              "$RUNNER_TEMP/fx/seg.ts" "$RUNNER_TEMP/fx/main.m3u8" "$RUNNER_TEMP/fx/master.m3u8"
-          } > build.log 2>&1 || ok=no
+          { tools/fetch-jellyfin-libs.sh && ./build.sh; } > build.log 2>&1 || ok=no
           tail -40 build.log
           echo "ok=$ok" >> "$GITHUB_OUTPUT"
 
       - name: Report the failure in an issue
         if: steps.build.outputs.ok == 'no'
         env:
-          LATEST: ${{ steps.cmp.outputs.latest }}
+          SUMMARY: ${{ steps.targets.outputs.summary }}
         run: |
-          TITLE="Build fails against Jellyfin $LATEST"
+          VER=$(awk '$1!~/^#/ && NF>=5 {v=$3} END {print v}' jellyfin-targets.txt)
+          TITLE="Build fails against Jellyfin $VER"
           {
-            echo "The scheduled check could not build or verify the plugin against Jellyfin **$LATEST**"
-            echo "(${{ steps.build.outputs.image || 'no Docker image found' }})."
+            echo "The daily check could not build or verify the plugin after: **$SUMMARY**."
             echo
             echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
             echo
@@ -116,32 +116,29 @@ jobs:
             gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body-file issue.md
           fi
           echo "::warning::$TITLE (issue opened/updated)"
+          exit 1
 
-      - name: Pin the new Jellyfin, bump the version, commit and tag
+      - name: Bump the version, commit and tag
         if: steps.build.outputs.ok == 'yes'
         id: commit
         env:
-          PINNED: ${{ steps.cmp.outputs.pinned }}
-          LATEST: ${{ steps.cmp.outputs.latest }}
-          IMAGE: ${{ steps.build.outputs.image }}
+          BUMP: ${{ steps.targets.outputs.bump }}
+          SUMMARY: ${{ steps.targets.outputs.summary }}
         run: |
-          OLD=$(sed -n 's/^VER=\${VERSION:-\([0-9.]*\)}$/\1/p' build.sh)
-          IFS=. read -r a b c d <<< "$OLD"
-          if [ "${PINNED%.*}" != "${LATEST%.*}" ]; then b=$((b + 1)); c=0; else c=$((c + 1)); fi
-          NEW="$a.$b.$c.0"
-          ABI="${LATEST%.*}.0.0"
-          sed -i "s|^JELLYFIN_VERSION=.*|JELLYFIN_VERSION=$LATEST|; s|^JELLYFIN_PINNED_IMAGE=.*|JELLYFIN_PINNED_IMAGE=$IMAGE|" tools/fetch-jellyfin-libs.sh
-          sed -i "s|^VER=\${VERSION:-[0-9.]*}$|VER=\${VERSION:-$NEW}|; s|^ABI=.*|ABI=$ABI|" build.sh
-          sed -i "s|^CHANGELOG=.*|CHANGELOG=\${CHANGELOG:-\"$NEW: built for Jellyfin $LATEST (targetAbi $ABI).\"}|" build.sh
-          sed -i -E "s#<(Version|AssemblyVersion|FileVersion)>[^<]*<#<\1>$NEW<#g" src/SamsungMapleFin/SamsungMapleFin.csproj
+          CSPROJ=src/SamsungMapleFin/SamsungMapleFin.csproj
+          OLD=$(sed -n 's/.*<Version>\([0-9.]*\)<\/Version>.*/\1/p' "$CSPROJ")
+          IFS=. read -r a b c _ <<< "$OLD"
+          if [ "$BUMP" = minor ]; then b=$((b + 1)); c=0; else c=$((c + 1)); fi
+          NEW="$a.$b.$c"
+          sed -i "s#<Version>[^<]*</Version>#<Version>$NEW.0</Version>#" "$CSPROJ"
+          VER=$(awk '$1!~/^#/ && NF>=5 {v=$3} END {print v}' jellyfin-targets.txt)
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add tools/fetch-jellyfin-libs.sh build.sh src/SamsungMapleFin/SamsungMapleFin.csproj
-          git commit -m "build: Jellyfin $LATEST" -m "Plugin $NEW, targetAbi $ABI, image $IMAGE."
-          TAG="v${NEW%.0}"
-          git tag "$TAG"
-          git push origin HEAD:main "$TAG"
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          git add jellyfin-targets.txt "$CSPROJ"
+          git commit -m "build: Jellyfin $VER" -m "$SUMMARY. Plugin $NEW."
+          git tag "v$NEW"
+          git push origin HEAD:main "v$NEW"
+          echo "tag=v$NEW" >> "$GITHUB_OUTPUT"
 
   release:
     needs: update

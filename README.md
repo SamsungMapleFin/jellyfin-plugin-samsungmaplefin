@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/SamsungMapleFin/jellyfin-plugin-samsungmaplefin/actions/workflows/ci.yml"><img src="https://github.com/SamsungMapleFin/jellyfin-plugin-samsungmaplefin/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/Jellyfin-13.x%20(targetAbi%2013.0.0.0)-00a4dc" alt="Jellyfin 13.x">
+  <img src="https://img.shields.io/badge/Jellyfin-12.4%2B-00a4dc" alt="Jellyfin 12.4+">
   <img src="https://img.shields.io/badge/license-GPL--2.0--or--later-aa5cc3" alt="GPL-2.0-or-later">
 </p>
 
@@ -48,40 +48,47 @@ plugin removes everything it does.
 
 ## Compatibility
 
+Every release is built once per supported Jellyfin version, from the same source. The plugin repository
+lists all builds, each with its own `targetAbi`, and Jellyfin automatically installs the newest build your
+server supports. Older builds stay in the repository, so a server that is not updated keeps a working version.
+
+| Jellyfin server | Plugin build | How it is built |
+|---|---|---|
+| **12.4 and newer stable releases** | `x.y.z.0` (`targetAbi` 12.4.0.0) | against the official `Jellyfin.Controller` / `Jellyfin.Model` NuGet packages, like Jellyfin's own plugins |
+| **13.0 unstable (nightly)** | `x.y.z.1` (`targetAbi` 13.0.0.0) | against the assemblies of the pinned `jellyfin/jellyfin` unstable image (not on NuGet) |
+
+The list lives in [`jellyfin-targets.txt`](jellyfin-targets.txt) and is kept current by a daily workflow:
+when a new stable Jellyfin is published on NuGet (or a newer unstable version appears), the plugin is
+rebuilt, checked and released automatically (see [Continuous integration](#continuous-integration-and-releases)).
+
 | | |
 |---|---|
-| Jellyfin server | **13.x** (`targetAbi` 13.0.0.0, .NET 10), as set in `build.sh` |
 | Clients | [SamsungMapleFin](https://github.com/SamsungMapleFin/samsung-maplefin) on 2010 Samsung C-series TVs; any client may use the endpoints |
 | Segments | MPEG-TS (`SegmentContainer=ts`); fMP4 playlists only get the v2 playlist rules |
-
-When a new Jellyfin release changes the ABI, the plugin has to be rebuilt against the new server
-assemblies; the `jellyfin-update.yml` workflow does this automatically (see below). The repository manifest
-keeps one entry per plugin version with its `targetAbi`, and Jellyfin installs the newest one compatible
-with your server.
 
 ## Installation
 
 ### From the plugin repository (recommended)
 
-1. Jellyfin Dashboard → **Plugins** → **Repositories** (or *Catalog* → gear icon) → **+**, name it
-   `SamsungMapleFin` and enter the repository URL:
+1. In Jellyfin open **Dashboard → Plugins → Repositories** (in some versions: *Catalog* → gear icon) and click **+**.
+2. Enter the name `SamsungMapleFin` and the repository URL, then save:
 
    ```
    https://samsungmaplefin.github.io/manifest.json
    ```
 
-2. Open the **Catalog**, find **SamsungMapleFin** (category *General*) and install it.
-3. Restart Jellyfin.
+3. Open the **Catalog**, find **SamsungMapleFin** (category *General*) and click **Install**.
+   Jellyfin picks the build that matches your server version.
+4. Restart Jellyfin (Dashboard → **Restart**, or restart the service / container).
 
-The same manifest is also kept on the `manifest` branch of this repository
+Updates appear in the Catalog like for any other plugin. The same manifest is also kept on the `manifest`
+branch of this repository
 (`https://raw.githubusercontent.com/SamsungMapleFin/jellyfin-plugin-samsungmaplefin/manifest/manifest.json`).
-Both are updated by the release workflow; until the first release is published they list no versions, so
-use the manual installation below.
 
 ### Manual
 
-1. Download `samsungmaplefin_<version>.zip` from the [releases](https://github.com/SamsungMapleFin/jellyfin-plugin-samsungmaplefin/releases)
-   (or build it, see below).
+1. Download the zip for your server from the [latest release](https://github.com/SamsungMapleFin/jellyfin-plugin-samsungmaplefin/releases/latest)
+   (the release notes list which `samsungmaplefin_<version>.zip` belongs to which Jellyfin version), or build it.
 2. Unzip it into a new folder `SamsungMapleFin_<version>` inside Jellyfin's plugin directory:
 
    | Installation | Plugin directory |
@@ -98,7 +105,7 @@ use the manual installation below.
 Example for Docker:
 
 ```sh
-unzip samsungmaplefin_0.2.1.0.zip -d /path/to/jellyfin/config/plugins/SamsungMapleFin_0.2.1.0
+unzip samsungmaplefin_0.2.2.0.zip -d /path/to/jellyfin/config/plugins/SamsungMapleFin_0.2.2.0
 docker restart jellyfin
 curl http://<jellyfin-host>:8096/SamsungMapleFin/Info
 ```
@@ -137,35 +144,35 @@ TV's 2010 TLS stack cannot talk to modern HTTPS servers.
 
 ## Building
 
-Requirements: .NET 10 SDK (or Nix: `build.sh` falls back to `nix shell nixpkgs#dotnet-sdk_10`), Docker (or
-Podman with `DOCKER=podman`) to fetch Jellyfin's assemblies, Python 3.
-
-Jellyfin 13.x is not published on NuGet, so the project compiles against the server's own assemblies
-(`MediaBrowser.*`, `Jellyfin.*`, `SkiaSharp`). They are referenced with `Private=false`, never shipped
-with the plugin and not part of this repository. Fetch them once from the official Docker image (the tag is
-pinned in the script; pass another tag to match your server):
+Requirements: .NET 10 SDK (or Nix: `build.sh` falls back to `nix shell nixpkgs#dotnet-sdk_10`), Python 3,
+and Docker (or Podman with `DOCKER=podman`) for the unstable target only.
 
 ```sh
-tools/fetch-jellyfin-libs.sh                      # -> lib/*.dll
-# or: tools/fetch-jellyfin-libs.sh jellyfin/jellyfin:<tag>
-./build.sh [https://host/path]
+tools/fetch-jellyfin-libs.sh        # only for "docker" targets: Jellyfin DLLs -> lib/<target>/
+./build.sh [https://host/path]      # every target: build + self-check + package
+TARGETS=stable ./build.sh           # just the stable (NuGet) build, no Docker needed
 ```
+
+Stable targets reference the `Jellyfin.Controller` and `Jellyfin.Model` NuGet packages (compile time only,
+`ExcludeAssets=runtime`). Unstable Jellyfin is not on NuGet, so that target compiles against the
+server's own assemblies from the pinned Docker image; they are referenced with `Private=false`, never
+shipped and not part of this repository. Each target builds into its own `bin/<target>/` and `obj/<target>/`.
 
 `build.sh` writes to `dist/`:
 
 | Output | |
 |---|---|
-| `dist/SamsungMapleFin_<ver>/` | drop-in plugin folder (`SamsungMapleFin.dll` + `meta.json`) |
-| `dist/samsungmaplefin_<ver>.zip` | the same as a zip, as used by plugin repositories |
-| `dist/manifest.json` | a one-version plugin repository manifest whose `sourceUrl` is `<https://host/path>/samsungmaplefin_<ver>.zip` and whose `checksum` is the zip's MD5 |
+| `dist/SamsungMapleFin_<ver>/` | drop-in plugin folder per target (`SamsungMapleFin.dll` + `meta.json`) |
+| `dist/samsungmaplefin_<ver>.zip` | one zip per target, as used by plugin repositories |
+| `dist/manifest.json` | plugin repository manifest with one version per target (`sourceUrl` = `<https://host/path>/samsungmaplefin_<ver>.zip`, `checksum` = MD5 of the zip) |
 
-To host your own repository, upload the zip and `manifest.json` to any static web server and add the
-manifest URL in Jellyfin (`tools/merge-manifest.py` merges a new build into an existing manifest).
-`VERSION=<a.b.c.d>` and `CHANGELOG=<text>` override the version and changelog.
+The plugin version is `<Version from the csproj, 3 parts>.<target revision>`; `VERSION=<a.b.c>` and
+`CHANGELOG=<text>` override them. To host your own repository, upload the zips and `manifest.json` to any
+static web server (`tools/merge-manifest.py` merges a new build into an existing manifest).
 
 ### Self-check
 
-An offline check of the SPS patcher (many buffer sizes, only bits 0x0C touched) and the playlist rules, run on
+`build.sh` runs it for every target. An offline check of the SPS patcher (many buffer sizes, only bits 0x0C touched) and the playlist rules, run on
 synthetic fixtures (`tests/fixtures/make-fixtures.py` regenerates them):
 
 ```sh
@@ -176,9 +183,9 @@ dotnet run --project tests/SamsungMapleFin.Check -- tests/fixtures/seg.ts tests/
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| `ci.yml` | push / pull request | fetches the Jellyfin assemblies (pinned image), builds, runs the self-check, uploads `dist/` as an artifact |
-| `release.yml` | tag `v<major>.<minor>.<patch>` | builds with the tag's version, creates a GitHub release (zip + `manifest.json`, changelog from the commits since the previous tag) and adds the version to `manifest.json` on the `manifest` branch and on the website (secret `PAGES_DEPLOY_KEY`: the private half of a read-write deploy key of `SamsungMapleFin/samsungmaplefin.github.io`) |
-| `jellyfin-update.yml` | weekly, manual | compares the latest stable Jellyfin release with the pinned one (`JELLYFIN_VERSION` in `tools/fetch-jellyfin-libs.sh`). If Jellyfin is newer, builds and self-checks against its assemblies; on success pins the new image, sets `targetAbi` to `<major>.<minor>.0.0`, bumps the plugin version (minor for a new Jellyfin major/minor, patch otherwise), commits `build: Jellyfin <ver>`, tags and runs the release. Older versions stay in the manifest, so servers on older Jellyfin keep getting a compatible build. On failure it opens (or comments on) one issue "Build fails against Jellyfin &lt;ver&gt;" instead |
+| `ci.yml` | push / pull request | builds and self-checks every target, uploads `dist/` as an artifact |
+| `release.yml` | tag `v<major>.<minor>.<patch>` | builds every target with that version, creates a GitHub release (one zip per target + `manifest.json`, changelog from the commits since the previous tag) and adds the new versions to `manifest.json` on the `manifest` branch and on the website (secret `PAGES_DEPLOY_KEY`: the private half of a read-write deploy key of `SamsungMapleFin/samsungmaplefin.github.io`) |
+| `jellyfin-update.yml` | **daily** (05:23 UTC), manual | checks NuGet for a new stable Jellyfin and Docker Hub for a newer unstable version. If one appeared, updates `jellyfin-targets.txt` (`targetAbi` = `<major>.<minor>.0.0`), builds and self-checks all targets, bumps the plugin version (minor for a new Jellyfin major/minor, patch otherwise), commits `build: Jellyfin <ver>`, tags and runs the release, so the new build is in the repository the same day. Older versions stay in the manifest. On failure it opens (or comments on) one issue "Build fails against Jellyfin &lt;ver&gt;" instead |
 
 ## Limitations
 

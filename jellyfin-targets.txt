@@ -1,0 +1,13 @@
+# Jellyfin server versions the plugin is built for. One plugin build (zip + manifest entry) per line.
+# Every release builds all lines; the manifest keeps older entries, and Jellyfin installs the newest
+# plugin version whose targetAbi the server supports.
+#
+# name    source  jellyfin  targetAbi  revision  docker image (source=docker only)
+# - source nuget : compile against the Jellyfin.Controller / Jellyfin.Model NuGet packages (stable releases)
+# - source docker: compile against the DLLs of a jellyfin/jellyfin image (unstable / not on NuGet yet),
+#                  fetched by tools/fetch-jellyfin-libs.sh into lib/<name>/
+# - revision     : 4th part of the plugin version for this target. A higher targetAbi needs a higher
+#                  revision, so servers that support it pick that build.
+# Updated automatically by .github/workflows/jellyfin-update.yml.
+stable    nuget   12.4.0    12.4.0.0   0
+dev       docker  13.0.0    13.0.0.0   1         jellyfin/jellyfin:2026112315
