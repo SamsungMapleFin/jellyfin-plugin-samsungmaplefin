@@ -3,8 +3,8 @@ name: Release
 # On a tag v<major>.<minor>.<patch>[.<rev>]: build the plugin with that version, create a GitHub
 # release with the zip + manifest.json, and add the version to the plugin repository manifests that
 # Jellyfin uses as repository URL:
-#   https://samsungmaplefin.github.io/manifest.json   (website repo; needs the secret PAGES_TOKEN: a
-#       fine-grained token with "Contents: read and write" on SamsungMapleFin/samsungmaplefin.github.io)
+#   https://samsungmaplefin.github.io/manifest.json   (website repo; needs the secret PAGES_DEPLOY_KEY:
+#       private half of a read-write deploy key of SamsungMapleFin/samsungmaplefin.github.io)
 #   https://raw.githubusercontent.com/<owner>/<repo>/manifest/manifest.json   (branch `manifest`, always)
 on:
   push:
@@ -16,7 +16,7 @@ on:
         type: string
         required: true
     secrets:
-      PAGES_TOKEN:
+      PAGES_DEPLOY_KEY:
         required: false
 
 permissions:
@@ -99,15 +99,19 @@ jobs:
 
       - name: Update the manifest on the website (samsungmaplefin.github.io)
         env:
-          PAGES_TOKEN: ${{ secrets.PAGES_TOKEN }}
+          PAGES_DEPLOY_KEY: ${{ secrets.PAGES_DEPLOY_KEY }}
           PAGES_REPO: SamsungMapleFin/samsungmaplefin.github.io
         run: |
-          if [ -z "$PAGES_TOKEN" ]; then
-            echo "::notice::secret PAGES_TOKEN not set: website manifest not updated (the manifest branch was)"
+          if [ -z "$PAGES_DEPLOY_KEY" ]; then
+            echo "::notice::secret PAGES_DEPLOY_KEY not set: website manifest not updated (the manifest branch was)"
             exit 0
           fi
+          key="$RUNNER_TEMP/pages_key"
+          printf '%s\n' "$PAGES_DEPLOY_KEY" > "$key"
+          chmod 600 "$key"
+          export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
           site=$(mktemp -d)
-          git clone -q --depth 1 "https://x-access-token:${PAGES_TOKEN}@github.com/${PAGES_REPO}.git" "$site"
+          git clone -q --depth 1 "git@github.com:${PAGES_REPO}.git" "$site"
           python3 -I tools/merge-manifest.py dist/manifest.json "$site/manifest.json" > "$RUNNER_TEMP/site-manifest.json"
           cp "$RUNNER_TEMP/site-manifest.json" "$site/manifest.json"
           git -C "$site" config user.name "github-actions[bot]"

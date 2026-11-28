@@ -152,4 +152,4 @@ jobs:
     with:
       tag: ${{ needs.update.outputs.tag }}
     secrets:
-      PAGES_TOKEN: ${{ secrets.PAGES_TOKEN }}
+      PAGES_DEPLOY_KEY: ${{ secrets.PAGES_DEPLOY_KEY }}

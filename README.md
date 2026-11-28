@@ -177,7 +177,7 @@ dotnet run --project tests/SamsungMapleFin.Check -- tests/fixtures/seg.ts tests/
 | Workflow | Trigger | What it does |
 |---|---|---|
 | `ci.yml` | push / pull request | fetches the Jellyfin assemblies (pinned image), builds, runs the self-check, uploads `dist/` as an artifact |
-| `release.yml` | tag `v<major>.<minor>.<patch>` | builds with the tag's version, creates a GitHub release (zip + `manifest.json`, changelog from the commits since the previous tag) and adds the version to `manifest.json` on the `manifest` branch and on the website (secret `PAGES_TOKEN`: a fine-grained token with *Contents: read and write* on `SamsungMapleFin/samsungmaplefin.github.io`) |
+| `release.yml` | tag `v<major>.<minor>.<patch>` | builds with the tag's version, creates a GitHub release (zip + `manifest.json`, changelog from the commits since the previous tag) and adds the version to `manifest.json` on the `manifest` branch and on the website (secret `PAGES_DEPLOY_KEY`: a fine-grained token with *Contents: read and write* on `SamsungMapleFin/samsungmaplefin.github.io`) |
 | `jellyfin-update.yml` | weekly, manual | compares the latest stable Jellyfin release with the pinned one (`JELLYFIN_VERSION` in `tools/fetch-jellyfin-libs.sh`). If Jellyfin is newer, builds and self-checks against its assemblies; on success pins the new image, sets `targetAbi` to `<major>.<minor>.0.0`, bumps the plugin version (minor for a new Jellyfin major/minor, patch otherwise), commits `build: Jellyfin <ver>`, tags and runs the release. Older versions stay in the manifest, so servers on older Jellyfin keep getting a compatible build. On failure it opens (or comments on) one issue "Build fails against Jellyfin &lt;ver&gt;" instead |
 
 ## Limitations
