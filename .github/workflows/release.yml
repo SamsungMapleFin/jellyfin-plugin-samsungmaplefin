@@ -79,7 +79,9 @@ jobs:
           PY
           {
             echo
-            echo "Ships the SamsungMapleFin TV app **$(tr -d ' \n' < app-version.txt)** (served at \`/SamsungMapleFin/App/\`)."
+            APPTAG=$(tr -d ' \n' < app-version.txt)
+            echo "Ships the SamsungMapleFin TV app **$APPTAG** (served at \`/SamsungMapleFin/App/\`; TVs load it at the next app start)."
+            echo "What's new in the app: https://github.com/SamsungMapleFin/samsung-maplefin/releases/tag/$APPTAG"
             echo
             echo "| Plugin version | Jellyfin (targetAbi) |"
             echo "|---|---|"
