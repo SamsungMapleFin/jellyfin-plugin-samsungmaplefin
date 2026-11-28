@@ -9,6 +9,15 @@ name: Release
 on:
   push:
     tags: ['v*']
+  # called by jellyfin-update.yml after it pushed a tag (GITHUB_TOKEN tag pushes trigger no workflows)
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+    secrets:
+      PAGES_TOKEN:
+        required: false
 
 permissions:
   contents: write
@@ -19,10 +28,11 @@ jobs:
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: 1
       DOTNET_NOLOGO: 1
-      TAG: ${{ github.ref_name }}
+      TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.tag || github.ref }}
           fetch-depth: 0
 
       - uses: actions/setup-dotnet@v4

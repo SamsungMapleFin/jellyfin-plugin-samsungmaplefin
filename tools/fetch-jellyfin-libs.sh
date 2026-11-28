@@ -11,7 +11,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-IMAGE=${1:-${JELLYFIN_IMAGE:-jellyfin/jellyfin:2026112315}}
+# Pinned Jellyfin build (updated by .github/workflows/jellyfin-update.yml): server version + image.
+JELLYFIN_VERSION=13.0.0
+JELLYFIN_PINNED_IMAGE=jellyfin/jellyfin:2026112315
+IMAGE=${1:-${JELLYFIN_IMAGE:-$JELLYFIN_PINNED_IMAGE}}
 LIBS="MediaBrowser.Common MediaBrowser.Controller MediaBrowser.Model Jellyfin.Data
       Jellyfin.Database.Implementations Jellyfin.Extensions SkiaSharp"
 
@@ -27,4 +30,4 @@ for n in $LIBS; do
   "$DOCKER" cp "$cid:/jellyfin/$n.dll" "lib/$n.dll"
   echo "lib/$n.dll"
 done
-echo "done: Jellyfin assemblies from $IMAGE"
+echo "done: Jellyfin assemblies from $IMAGE (pinned: Jellyfin $JELLYFIN_VERSION)"

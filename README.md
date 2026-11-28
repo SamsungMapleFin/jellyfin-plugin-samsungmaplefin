@@ -54,8 +54,10 @@ plugin removes everything it does.
 | Clients | [SamsungMapleFin](https://github.com/SamsungMapleFin/samsung-maplefin) on 2010 Samsung C-series TVs; any client may use the endpoints |
 | Segments | MPEG-TS (`SegmentContainer=ts`); fMP4 playlists only get the v2 playlist rules |
 
-When the server's ABI changes, the plugin has to be rebuilt against the new server assemblies
-(`tools/fetch-jellyfin-libs.sh` with the matching image tag).
+When a new Jellyfin release changes the ABI, the plugin has to be rebuilt against the new server
+assemblies; the `jellyfin-update.yml` workflow does this automatically (see below). The repository manifest
+keeps one entry per plugin version with its `targetAbi`, and Jellyfin installs the newest one compatible
+with your server.
 
 ## Installation
 
@@ -176,6 +178,7 @@ dotnet run --project tests/SamsungMapleFin.Check -- tests/fixtures/seg.ts tests/
 |---|---|---|
 | `ci.yml` | push / pull request | fetches the Jellyfin assemblies (pinned image), builds, runs the self-check, uploads `dist/` as an artifact |
 | `release.yml` | tag `v<major>.<minor>.<patch>` | builds with the tag's version, creates a GitHub release (zip + `manifest.json`, changelog from the commits since the previous tag) and adds the version to `manifest.json` on the `manifest` branch and on the website (secret `PAGES_TOKEN`: a fine-grained token with *Contents: read and write* on `SamsungMapleFin/samsungmaplefin.github.io`) |
+| `jellyfin-update.yml` | weekly, manual | compares the latest stable Jellyfin release with the pinned one (`JELLYFIN_VERSION` in `tools/fetch-jellyfin-libs.sh`). If Jellyfin is newer, builds and self-checks against its assemblies; on success pins the new image, sets `targetAbi` to `<major>.<minor>.0.0`, bumps the plugin version (minor for a new Jellyfin major/minor, patch otherwise), commits `build: Jellyfin <ver>`, tags and runs the release. Older versions stay in the manifest, so servers on older Jellyfin keep getting a compatible build. On failure it opens (or comments on) one issue "Build fails against Jellyfin &lt;ver&gt;" instead |
 
 ## Limitations
 
