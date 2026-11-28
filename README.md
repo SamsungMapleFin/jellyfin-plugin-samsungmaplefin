@@ -54,8 +54,8 @@ With the plugin the TV plays one continuous stream.
   3. the app's **translations** change (weekly sync from jellyfin-web in the app repository → new app release → 1.).
 - **TV app.** Installed once on the TV with the developer sync. From then on the TV app checks
   `/SamsungMapleFin/App/manifest.json` on start and loads the newer app from the plugin, falling back to the
-  copy built into the widget if that fails (coming with the next app release: the "shell" described in the
-  app's `docs/self-update.md`; the plugin side is live from plugin 0.2.3). Without the plugin, updating
+  copy built into the widget if that fails (since app 0.5.25 / plugin 0.2.4; details in the app's
+  [`docs/self-update.md`](https://github.com/SamsungMapleFin/samsung-maplefin/blob/main/docs/self-update.md)). Without the plugin, updating
   the TV app means syncing the widget again.
 - **Versions.** The plugin version is shown in Dashboard → Plugins; the TV app version under Settings on
   the TV; `GET /SamsungMapleFin/Info` returns both (`Version`, `AppVersion`).
