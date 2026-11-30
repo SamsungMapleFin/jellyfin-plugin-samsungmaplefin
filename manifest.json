@@ -9,6 +9,22 @@
     "imageUrl": "",
     "versions": [
       {
+        "version": "0.2.6.1",
+        "changelog": "app: SamsungMapleFin 0.5.28; Release notes: link the shipped app version's release notes (Jellyfin 13.0.0)",
+        "targetAbi": "13.0.0.0",
+        "sourceUrl": "https://github.com/SamsungMapleFin/jellyfin-plugin-samsungmaplefin/releases/download/v0.2.6/samsungmaplefin_0.2.6.1.zip",
+        "checksum": "dc06ba834b63473e140fbd89d0c5dab6",
+        "timestamp": "2026-11-30T17:28:11.0000000Z"
+      },
+      {
+        "version": "0.2.6.0",
+        "changelog": "app: SamsungMapleFin 0.5.28; Release notes: link the shipped app version's release notes (Jellyfin 12.4.0)",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/SamsungMapleFin/jellyfin-plugin-samsungmaplefin/releases/download/v0.2.6/samsungmaplefin_0.2.6.0.zip",
+        "checksum": "6224103dbdf3c8c118e4c108855e1840",
+        "timestamp": "2026-11-30T17:28:11.0000000Z"
+      },
+      {
         "version": "0.2.5.1",
         "changelog": "app: SamsungMapleFin 0.5.27; Enable Dependabot; README: TV self-update is live (Jellyfin 13.0.0)",
         "targetAbi": "13.0.0.0",
