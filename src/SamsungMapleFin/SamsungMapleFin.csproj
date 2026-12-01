@@ -3,7 +3,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <AssemblyName>SamsungMapleFin</AssemblyName>
     <RootNamespace>SamsungMapleFin</RootNamespace>
-    <Version>0.2.7.0</Version>
+    <Version>0.2.8.0</Version>
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
