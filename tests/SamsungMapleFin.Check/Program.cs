@@ -52,11 +52,11 @@ if (args.Length > 1)
     int sum = lines.Where(l => l.StartsWith("#EXTINF:")).Sum(l => int.Parse(l[8..^1]));
     Check(Math.Abs(sum - orig) <= 1, $"total duration kept ({orig:F1} -> {sum})");
     Check(lines.Where(l => l.Length > 0 && !l.StartsWith("#")).All(l => l.StartsWith("http://tv.example:8096/SamsungMapleFin/Hls/") && l.Contains("/seg/main/")), "segment URIs -> plugin");
-    var rs = PlaylistRewriter.RewriteMedia(text.Replace("&x=1", "&StartTimeTicks=99"), new Uri("http://127.0.0.1:8096/Videos/abc/main.m3u8?x=1&StartTimeTicks=99&JcStartSec=100"), "http://127.0.0.1:8096", "http://tv.example:8096", 100, false);
-    var info = PlaylistRewriter.RewriteMedia(text, new Uri("http://127.0.0.1:8096/Videos/abc/main.m3u8?x=1&JcStartSec=100"), "http://127.0.0.1:8096", "http://tv.example:8096", 100, true);
-    Console.WriteLine("     JcInfo answer: " + info.Length + " B");
-    Check(info.Length < 600 && info.Contains("#EXT-X-JELLYCAST-START:") && info.Split('\n').Count(l => l.StartsWith("http")) == 1, "JcInfo=1: tiny answer (start tag + first segment)");
-    Check(!rs.Contains("JELLYCAST"), "TV playlist has no custom tag");
+    var rs = PlaylistRewriter.RewriteMedia(text.Replace("&x=1", "&StartTimeTicks=99"), new Uri("http://127.0.0.1:8096/Videos/abc/main.m3u8?x=1&StartTimeTicks=99&SmfStartSec=100"), "http://127.0.0.1:8096", "http://tv.example:8096", 100, false);
+    var info = PlaylistRewriter.RewriteMedia(text, new Uri("http://127.0.0.1:8096/Videos/abc/main.m3u8?x=1&SmfStartSec=100"), "http://127.0.0.1:8096", "http://tv.example:8096", 100, true);
+    Console.WriteLine("     SmfInfo answer: " + info.Length + " B");
+    Check(info.Length < 600 && info.Contains("#EXT-X-SMF-START:") && info.Split('\n').Count(l => l.StartsWith("http")) == 1, "SmfInfo=1: tiny answer (start tag + first segment)");
+    Check(!rs.Contains("SMF-START"), "TV playlist has no custom tag");
     Console.WriteLine($"     TV playlist {r.Length} B for {lines.Count(l => l.StartsWith("#EXTINF"))} segments ({text.Length} B upstream)");
     Check(r.Length < text.Length, "TV playlist shorter than upstream");
     var firstSeg = lines.First(l => l.StartsWith("http"));
@@ -70,10 +70,10 @@ if (args.Length > 1)
     Console.WriteLine($"     startSec=100: MEDIA-SEQUENCE {seq}, segments {nAll} -> {nCut}, first {ls.First(l => l.Length > 0 && !l.StartsWith("#")).Split('?')[0]}");
     Check(seq > 0 && nCut == nAll - seq && ls.Count(l => l.StartsWith("#EXT-X-MEDIA-SEQUENCE")) == 1, "startSec: leading segments dropped, MEDIA-SEQUENCE = dropped count");
     Check(ls.First(l => l.Length > 0 && !l.StartsWith("#")).Contains("/seg/main/" + seq + ".ts"), "startSec: first URI is segment #seq");
-    double st = double.Parse(info.Split('\n').First(l => l.StartsWith("#EXT-X-JELLYCAST-START:")).Split(':')[1], System.Globalization.CultureInfo.InvariantCulture);
-    Console.WriteLine($"     JELLYCAST-START {st}");
-    Check(st > 90 && st <= 100, "startSec: JELLYCAST-START = exact start of first kept segment (<= requested)");
-    Check(!rs.Contains("StartTimeTicks") && !rs.Contains("JcStartSec"), "segment URIs carry no StartTimeTicks / JcStartSec");
+    double st = double.Parse(info.Split('\n').First(l => l.StartsWith("#EXT-X-SMF-START:")).Split(':')[1], System.Globalization.CultureInfo.InvariantCulture);
+    Console.WriteLine($"     SMF-START {st}");
+    Check(st > 90 && st <= 100, "startSec: SMF-START = exact start of first kept segment (<= requested)");
+    Check(!rs.Contains("StartTimeTicks") && !rs.Contains("SmfStartSec"), "segment URIs carry no StartTimeTicks / SmfStartSec");
     Console.WriteLine(string.Join('\n', lines.Take(8)).Substring(0, Math.Min(600, string.Join('\n', lines.Take(8)).Length)));
 }
 

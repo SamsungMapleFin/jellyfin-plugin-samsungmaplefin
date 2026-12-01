@@ -22,7 +22,6 @@ namespace SamsungMapleFin;
 [ApiController]
 [Route("SamsungMapleFin")]
 [Route("MapleFin")] // alias
-[Route("JellyCast")] // alias for clients <= 0.5.19
 public class SamsungMapleFinController : ControllerBase
 {
     private const string M3u8Type = "application/vnd.apple.mpegurl";
@@ -245,10 +244,10 @@ public class SamsungMapleFinController : ControllerBase
         }
     }
 
-    /// <summary>JcStartSec query (resume point for main.m3u8), 0 when absent.</summary>
+    /// <summary>SmfStartSec query (resume point for main.m3u8), 0 when absent.</summary>
     private double StartSec()
     {
-        string? v = Request.Query["JcStartSec"];
+        string? v = Request.Query["SmfStartSec"];
         return double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d) && d > 0 ? d : 0;
     }
 
@@ -268,7 +267,7 @@ public class SamsungMapleFinController : ControllerBase
         string publicBase = PublicBase();
         string rewritten = master
             ? PlaylistRewriter.RewriteMaster(text, itemId, publicBase)
-            : PlaylistRewriter.RewriteMedia(text, req.RequestUri!, UpstreamBase(), publicBase, StartSec(), Request.Query["JcInfo"].ToString() == "1");
+            : PlaylistRewriter.RewriteMedia(text, req.RequestUri!, UpstreamBase(), publicBase, StartSec(), Request.Query["SmfInfo"].ToString() == "1");
         byte[] bytes = Encoding.UTF8.GetBytes(rewritten);
 
         Response.Headers.CacheControl = "no-cache";

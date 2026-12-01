@@ -31,9 +31,9 @@ With the plugin the TV plays one continuous stream.
 | Master playlists with modern attributes are rejected | `CODECS`, `RESOLUTION`, `#EXT-X-IMAGE-STREAM-INF`, ... | reduced to `#EXT-X-STREAM-INF:PROGRAM-ID=1,BANDWIDTH=n` variants |
 | Sends `HEAD` before every segment `GET` | `HEAD` on segments returns 405 | `HEAD` answered (200, `video/mp2t`) without touching the transcoder |
 | Decoder rejects H.264 SPS with `constraint_set4_flag=1` (set by e.g. Jellyfin's VAAPI encoder) | passed through, the TV shows a render error | constraint bits 0x0C cleared in every SPS of the video PES payload (TS-aware, length preserving, start codes split across packets handled) |
-| Resuming with `StartTimeTicks` makes the TV wait for (and mis-time) a shifted transcode | — | `JcStartSec=<s>`: the playlist starts at the segment containing the resume point (`MEDIA-SEQUENCE` = dropped segments), so the TV starts there at once |
+| Resuming with `StartTimeTicks` makes the TV wait for (and mis-time) a shifted transcode | — | `SmfStartSec=<s>`: the playlist starts at the segment containing the resume point (`MEDIA-SEQUENCE` = dropped segments), so the TV starts there at once |
 | Cannot decode Jellyfin's large trickplay tile sheets (e.g. 3200x1460 JPEG) | only whole sheets | single thumbnails cut out of the sheet on the server (small LRU cache) |
-| Very long playlist URLs and large playlists are slow to parse in the 2010 JS engine | full query string per segment | short segment URIs (`?q=<key>`, resolved on the server) and `JcInfo=1`, a ~200-byte answer with just the start point and the first segment |
+| Very long playlist URLs and large playlists are slow to parse in the 2010 JS engine | full query string per segment | short segment URIs (`?q=<key>`, resolved on the server) and `SmfInfo=1`, a ~200-byte answer with just the start point and the first segment |
 
 ## How updates work
 
@@ -142,13 +142,13 @@ Uninstall it in the Dashboard, or delete the `SamsungMapleFin_*` folder, and res
 ## Endpoints
 
 All routes answer `GET` and `HEAD` (Trickplay: `GET`). The `App/*` routes are public static files of
-the TV app (no user data), so they need no authentication. They are also available under the aliases
-**`/MapleFin/*`** and **`/JellyCast/*`** (the latter for app versions up to 0.5.19).
+the TV app (no user data), so they need no authentication. They are also available under the alias
+**`/MapleFin/*`**.
 
 | Route | What it does |
 |---|---|
 | `/SamsungMapleFin/Info` | Anonymous. `{"Name":"SamsungMapleFin","Version":"…","Features":["hls-v2-playlist","hls-master-v2","segment-head","sps-constraint-fix","start-sec","trickplay-thumb"]}`, used by clients to detect the plugin |
-| `/SamsungMapleFin/Hls/{itemId}/main.m3u8?<query>` | `/Videos/{itemId}/main.m3u8?<query>` rewritten to HLS v2; segment URIs point to the plugin's `seg/` route. Extra parameters: `JcStartSec=<seconds>` starts the playlist at the segment that contains this position; `JcInfo=1` returns only `#EXT-X-JELLYCAST-START:<s>` plus the first segment URI (for the client's own warm-up, never for the TV player) |
+| `/SamsungMapleFin/Hls/{itemId}/main.m3u8?<query>` | `/Videos/{itemId}/main.m3u8?<query>` rewritten to HLS v2; segment URIs point to the plugin's `seg/` route. Extra parameters: `SmfStartSec=<seconds>` starts the playlist at the segment that contains this position; `SmfInfo=1` returns only `#EXT-X-SMF-START:<s>` plus the first segment URI (for the client's own warm-up, never for the TV player) |
 | `/SamsungMapleFin/Hls/{itemId}/master.m3u8?<query>` | `/Videos/{itemId}/master.m3u8` reduced to `PROGRAM-ID` / `BANDWIDTH` variants that point to the plugin's `main.m3u8`; trickplay / `IMAGE` entries dropped |
 | `/SamsungMapleFin/Hls/{itemId}/seg/{playlistId}/{segmentId}.ts?<query>` | `/Videos/{itemId}/hls1/{playlistId}/{segmentId}.ts`, streamed with `Content-Length` and the SPS fix; `HEAD` is answered without starting a transcode |
 | `/SamsungMapleFin/Trickplay/{itemId}/{width}/{index}.jpg?MediaSourceId=&w=&h=&tx=&ty=` | One trickplay thumbnail: `index` = media time / interval, `w`×`h` = thumbnail size, `tx`×`ty` = tiles per sheet (from the item's `Trickplay` info) |

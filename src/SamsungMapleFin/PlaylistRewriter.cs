@@ -161,10 +161,10 @@ public static partial class PlaylistRewriter
         {
             string seq = "#EXT-X-MEDIA-SEQUENCE:" + segNo.ToString(CultureInfo.InvariantCulture);
             // exact media time of the first kept segment (players ignore unknown tags; the client reads it)
-            // only for the client's own fetch (JcInfo=1): the TV's strict HLS parser rejects unknown tags
+            // only for the client's own fetch (SmfInfo=1): the TV's strict HLS parser rejects unknown tags
             if (startTag)
             {
-                seq += "\n#EXT-X-JELLYCAST-START:" + skippedSec.ToString("F3", CultureInfo.InvariantCulture);
+                seq += "\n#EXT-X-SMF-START:" + skippedSec.ToString("F3", CultureInfo.InvariantCulture);
             }
             if (seqIndex >= 0)
             {
@@ -191,9 +191,9 @@ public static partial class PlaylistRewriter
             return string.Join('\n', outp) + "\n";
         }
 
-        // client info fetch (JcInfo=1): only the start + first segment, not the whole (large) list
+        // client info fetch (SmfInfo=1): only the start + first segment, not the whole (large) list
         var sb = new StringBuilder("#EXTM3U\n");
-        sb.Append("#EXT-X-JELLYCAST-START:").Append(skippedSec.ToString("F3", CultureInfo.InvariantCulture)).Append('\n');
+        sb.Append("#EXT-X-SMF-START:").Append(skippedSec.ToString("F3", CultureInfo.InvariantCulture)).Append('\n');
         if (firstUri is not null)
         {
             sb.Append(firstUri).Append('\n');
@@ -231,7 +231,7 @@ public static partial class PlaylistRewriter
         return sb.ToString();
     }
 
-    [GeneratedRegex(@"(?<=[?&])(StartTimeTicks|JcStartSec|JcInfo)=[^&]*&?", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<=[?&])(StartTimeTicks|SmfStartSec|SmfInfo)=[^&]*&?", RegexOptions.IgnoreCase)]
     private static partial Regex StartParam();
 
     /// <summary>Jellyfin answers 400 to hls1 segments that carry StartTimeTicks.</summary>
