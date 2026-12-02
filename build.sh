@@ -61,21 +61,23 @@ while read -r name source jf abi rev image; do
   OUT=dist/SamsungMapleFin_$VER
   mkdir -p "$OUT"
   cp "src/SamsungMapleFin/bin/$name/Release/net10.0/SamsungMapleFin.dll" "$OUT/"
+  cp images/thumb.png "$OUT/"   # the plugin's picture in Jellyfin (meta.json imagePath)
   python3 -I - "$OUT" "$VER" "$abi" "$GUID" "$DESC" "$CHANGELOG" "$TS" "$BASE_URL" "$jf" <<'PY'
 import hashlib, json, sys, zipfile, os
 out, ver, abi, guid, desc, changelog, ts, base, jf = sys.argv[1:]
 meta = {"category": "General", "changelog": changelog, "description": desc, "guid": guid,
         "name": "SamsungMapleFin", "overview": "Legacy Samsung TV (2010) HLS compatibility", "owner": "SamsungMapleFin",
         "targetAbi": abi, "timestamp": ts, "version": ver, "status": "Active", "autoUpdate": False,
-        "imagePath": "", "assemblies": ["SamsungMapleFin.dll"]}
+        "imagePath": "thumb.png", "assemblies": ["SamsungMapleFin.dll"]}
 json.dump(meta, open(os.path.join(out, "meta.json"), "w"), indent=2)
 zpath = "dist/samsungmaplefin_%s.zip" % ver
 with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
-    for f in ("SamsungMapleFin.dll", "meta.json"):
+    for f in ("SamsungMapleFin.dll", "meta.json", "thumb.png"):
         z.write(os.path.join(out, f), f)
 md5 = hashlib.md5(open(zpath, "rb").read()).hexdigest()
 manifest = [{"guid": guid, "name": "SamsungMapleFin", "description": desc, "overview": meta["overview"],
-             "owner": "SamsungMapleFin", "category": "General", "imageUrl": "",
+             "owner": "SamsungMapleFin", "category": "General",
+             "imageUrl": "https://raw.githubusercontent.com/SamsungMapleFin/jellyfin-plugin-samsungmaplefin/main/images/thumb.png",
              "versions": [{"version": ver, "changelog": changelog + " (Jellyfin %s)" % jf, "targetAbi": abi,
                            "sourceUrl": "%s/samsungmaplefin_%s.zip" % (base.rstrip("/"), ver),
                            "checksum": md5, "timestamp": ts}]}]
