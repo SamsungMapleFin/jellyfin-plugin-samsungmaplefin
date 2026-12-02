@@ -6,8 +6,24 @@
     "overview": "Legacy Samsung TV (2010) HLS compatibility",
     "owner": "SamsungMapleFin",
     "category": "General",
-    "imageUrl": "",
+    "imageUrl": "https://raw.githubusercontent.com/SamsungMapleFin/jellyfin-plugin-samsungmaplefin/main/images/thumb.png",
     "versions": [
+      {
+        "version": "0.2.11.1",
+        "changelog": "0.2.11: plugin picture in Jellyfin; Plugin picture in Jellyfin: images/thumb.png (manifest imageUrl, meta.json imagePath) (Jellyfin 13.0.0)",
+        "targetAbi": "13.0.0.0",
+        "sourceUrl": "https://github.com/SamsungMapleFin/jellyfin-plugin-samsungmaplefin/releases/download/v0.2.11/samsungmaplefin_0.2.11.1.zip",
+        "checksum": "acb79db5f376ba7250c87432b939a35d",
+        "timestamp": "2026-12-02T07:39:06.0000000Z"
+      },
+      {
+        "version": "0.2.11.0",
+        "changelog": "0.2.11: plugin picture in Jellyfin; Plugin picture in Jellyfin: images/thumb.png (manifest imageUrl, meta.json imagePath) (Jellyfin 12.4.0)",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/SamsungMapleFin/jellyfin-plugin-samsungmaplefin/releases/download/v0.2.11/samsungmaplefin_0.2.11.0.zip",
+        "checksum": "51c2410b55315d25a674730e938fe00b",
+        "timestamp": "2026-12-02T07:39:06.0000000Z"
+      },
       {
         "version": "0.2.10.1",
         "changelog": "app: SamsungMapleFin 0.5.33; Start the app update right after an app release (push to app-release); Release automatically on a bumped version;  check for new app releases hourly (Jellyfin 13.0.0)",
