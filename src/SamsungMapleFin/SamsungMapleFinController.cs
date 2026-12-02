@@ -7,6 +7,8 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using MediaBrowser.Controller;
+using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.MediaEncoding;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -34,12 +36,17 @@ public class SamsungMapleFinController : ControllerBase
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly IServerApplicationHost _appHost;
     private readonly ILogger<SamsungMapleFinController> _logger;
+    private readonly ILibraryManager _library;
+    private readonly IMediaEncoder _encoder;
 
-    public SamsungMapleFinController(IHttpClientFactory httpClientFactory, IServerApplicationHost appHost, ILogger<SamsungMapleFinController> logger)
+    public SamsungMapleFinController(IHttpClientFactory httpClientFactory, IServerApplicationHost appHost, ILogger<SamsungMapleFinController> logger,
+        ILibraryManager library, IMediaEncoder encoder)
     {
         _httpClientFactory = httpClientFactory;
         _appHost = appHost;
         _logger = logger;
+        _library = library;
+        _encoder = encoder;
     }
 
     /// <summary>Plugin detection for clients.</summary>
@@ -50,7 +57,7 @@ public class SamsungMapleFinController : ControllerBase
     public ActionResult<object> Info()
     {
         var app = AppBundle.Current;
-        var features = new List<string> { "hls-v2-playlist", "hls-master-v2", "segment-head", "sps-constraint-fix", "start-sec", "trickplay-thumb" };
+        var features = new List<string> { "hls-v2-playlist", "hls-master-v2", "segment-head", "sps-constraint-fix", "start-sec", "trickplay-thumb", "frame-jpg" };
         if (app is not null)
         {
             features.Add("app");
@@ -329,6 +336,75 @@ public class SamsungMapleFinController : ControllerBase
 
         var bytes = TrickplayCropper.Crop(sheet, inSheet % tx, inSheet / tx, w, h, thumbKey);
         return bytes is null ? NotFound() : File(bytes, "image/jpeg");
+    }
+
+    /// <summary>
+    /// The video frame at <paramref name="t"/> seconds as a w x h JPEG (the TV's seek transition: the
+    /// target picture at the size it is shown, no scaling on the TV). Access is checked by asking
+    /// Jellyfin for the item with the caller's own credentials (ApiKey / headers, forwarded).
+    /// Query: t (s), w, h (pixels, max 1280x720), MediaSourceId (optional), ApiKey.
+    /// </summary>
+    [HttpGet("Frame/{itemId}.jpg")]
+    public async Task<IActionResult> Frame([FromRoute] string itemId, [FromQuery] double t, [FromQuery] int w, [FromQuery] int h, CancellationToken ct)
+    {
+        if (t < 0 || w < 16 || h < 16 || w > 1280 || h > 720 || !Guid.TryParse(itemId, out var id))
+        {
+            return BadRequest();
+        }
+
+        string ms = Request.Query["MediaSourceId"].ToString();
+        var sourceId = Guid.TryParse(ms, out var msId) ? msId : id;
+        string key = sourceId.ToString("N") + "/" + Math.Round(t, 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + "/" + w + "x" + h;
+        Response.Headers.CacheControl = "public, max-age=86400";
+        var cached = FrameGrabber.Cached(key);
+        if (cached is not null && await CanSee(id, ct).ConfigureAwait(false))
+        {
+            return File(cached, "image/jpeg");
+        }
+
+        if (!await CanSee(id, ct).ConfigureAwait(false))
+        {
+            return Unauthorized();
+        }
+
+        var item = _library.GetItemById(sourceId) ?? _library.GetItemById(id);
+        string? path = item?.Path;
+        string ffmpeg = _encoder.EncoderPath;
+        if (string.IsNullOrEmpty(path) || !System.IO.File.Exists(path) || string.IsNullOrEmpty(ffmpeg))
+        {
+            return NotFound();
+        }
+
+        var jpeg = await FrameGrabber.Grab(ffmpeg, path, t, w, h, key, ct).ConfigureAwait(false);
+        if (jpeg is null)
+        {
+            _logger.LogInformation("SamsungMapleFin: no frame at {T} s of {Item}", t, itemId);
+            return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        }
+
+        return File(jpeg, "image/jpeg");
+    }
+
+    /// <summary>Does the caller (its forwarded credentials) see this item? Jellyfin answers /Items?ids=.</summary>
+    private async Task<bool> CanSee(Guid id, CancellationToken ct)
+    {
+        using var client = CreateClient();
+        string q = "?ids=" + id.ToString("N") + "&Limit=1&Fields=Id";
+        string apiKey = Request.Query["ApiKey"].ToString();
+        if (!string.IsNullOrEmpty(apiKey))
+        {
+            q += "&ApiKey=" + Uri.EscapeDataString(apiKey);
+        }
+
+        using var req = BuildRequest("/Items", q);
+        using var resp = await client.SendAsync(req, ct).ConfigureAwait(false);
+        if (!resp.IsSuccessStatusCode)
+        {
+            return false;
+        }
+
+        string body = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        return body.Contains(id.ToString("N"), StringComparison.OrdinalIgnoreCase) || body.Contains(id.ToString("D"), StringComparison.OrdinalIgnoreCase);
     }
 
     private HttpClient CreateClient()
