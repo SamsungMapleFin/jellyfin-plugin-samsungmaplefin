@@ -9,6 +9,22 @@
     "imageUrl": "",
     "versions": [
       {
+        "version": "0.2.10.1",
+        "changelog": "app: SamsungMapleFin 0.5.33; Start the app update right after an app release (push to app-release); Release automatically on a bumped version;  check for new app releases hourly (Jellyfin 13.0.0)",
+        "targetAbi": "13.0.0.0",
+        "sourceUrl": "https://github.com/SamsungMapleFin/jellyfin-plugin-samsungmaplefin/releases/download/v0.2.10/samsungmaplefin_0.2.10.1.zip",
+        "checksum": "0784277e4a08a85243eabbd01c20109b",
+        "timestamp": "2026-12-02T07:35:12.0000000Z"
+      },
+      {
+        "version": "0.2.10.0",
+        "changelog": "app: SamsungMapleFin 0.5.33; Start the app update right after an app release (push to app-release); Release automatically on a bumped version;  check for new app releases hourly (Jellyfin 12.4.0)",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/SamsungMapleFin/jellyfin-plugin-samsungmaplefin/releases/download/v0.2.10/samsungmaplefin_0.2.10.0.zip",
+        "checksum": "ecdd587a62dc8561ae9c05a58616e46f",
+        "timestamp": "2026-12-02T07:35:12.0000000Z"
+      },
+      {
         "version": "0.2.9.1",
         "changelog": "app: SamsungMapleFin 0.5.31 (Jellyfin 13.0.0)",
         "targetAbi": "13.0.0.0",
