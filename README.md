@@ -48,7 +48,7 @@ With the plugin the TV plays one continuous stream.
 - **Server plugin.** Install it once from the repository URL. New versions appear in Jellyfin under
   Dashboard → Plugins (installed automatically if *auto-update* is enabled for the plugin). New plugin
   versions are built and released automatically when
-  1. a new **TV app** version is released (daily check, `app-update.yml`): the plugin ships the app;
+  1. a new **TV app** version is released (hourly check, `app-update.yml`): the plugin ships the app;
   2. a new **stable Jellyfin** is published (daily check, `jellyfin-update.yml`): a build with the new
      `targetAbi` is added; Jellyfin picks the build that matches the server, older builds stay available;
   3. the app's **translations** change (weekly sync from jellyfin-web in the app repository → new app release → 1.).
@@ -215,9 +215,9 @@ dotnet run --project tests/SamsungMapleFin.Check -- tests/fixtures/seg.ts tests/
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| `ci.yml` | push / pull request | builds and self-checks every target, uploads `dist/` as an artifact |
+| `ci.yml` | push / pull request | builds and self-checks every target, uploads `dist/` as an artifact. On a push to `main` with a bumped `<Version>` in the csproj (no tag `v<major>.<minor>.<patch>` yet) it tags that version and runs the release: releasing by hand = bump the version + push |
 | `release.yml` | tag `v<major>.<minor>.<patch>` | builds every target with that version, creates a GitHub release (one zip per target + `manifest.json`, changelog from the commits since the previous tag) and adds the new versions to `manifest.json` on the `manifest` branch and on the website (secret `PAGES_DEPLOY_KEY`: the private half of a read-write deploy key of `SamsungMapleFin/samsungmaplefin.github.io`) |
-| `app-update.yml` | **daily** (05:41 UTC), manual | when a new TV app release is published: pins it in `app-version.txt`, bumps the plugin patch version, builds and checks all targets, commits `app: SamsungMapleFin <ver>`, tags and runs the release. On failure one issue "Plugin build fails with app &lt;ver&gt;" |
+| `app-update.yml` | **hourly** (minute 41), manual | when a new TV app release is published: pins it in `app-version.txt`, bumps the plugin patch version, builds and checks all targets, commits `app: SamsungMapleFin <ver>`, tags and runs the release. On failure one issue "Plugin build fails with app &lt;ver&gt;" (no comment on each hourly retry) |
 | `jellyfin-update.yml` | **daily** (05:23 UTC), manual | checks NuGet for a new stable Jellyfin and Docker Hub for a newer unstable version. If one appeared, updates `jellyfin-targets.txt` (`targetAbi` = `<major>.<minor>.0.0`), builds and self-checks all targets, bumps the plugin version (minor for a new Jellyfin major/minor, patch otherwise), commits `build: Jellyfin <ver>`, tags and runs the release, so the new build is in the repository the same day. Older versions stay in the manifest. On failure it opens (or comments on) one issue "Build fails against Jellyfin &lt;ver&gt;" instead |
 
 ## Limitations

@@ -1,13 +1,13 @@
 name: App update
 
-# Daily: when a new SamsungMapleFin TV app release is published, embed it in a new plugin release, so
+# Hourly: when a new SamsungMapleFin TV app release is published, embed it in a new plugin release, so
 # Jellyfin servers pick it up as a plugin update and the TVs update themselves from
 # /SamsungMapleFin/App/*. Updates app-version.txt, bumps the plugin patch version, builds and checks
 # all targets, commits "app: SamsungMapleFin <ver>", tags and runs the release. No extra secrets: the
 # app repository is public. On failure: one issue "Plugin build fails with app <ver>".
 on:
   schedule:
-    - cron: '41 5 * * *'
+    - cron: '41 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -71,8 +71,8 @@ jobs:
           { echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"; echo; echo '```'; tail -80 build.log; echo '```'; } > issue.md
           NUM=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$TITLE\" in:title" --json number,title \
                   --jq ".[] | select(.title == \"$TITLE\") | .number" | head -1)
-          if [ -n "$NUM" ]; then gh issue comment "$NUM" --repo "$GITHUB_REPOSITORY" --body-file issue.md
-          else gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body-file issue.md; fi
+          # hourly runs: one issue per app version, no comment on every retry
+          if [ -z "$NUM" ]; then gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body-file issue.md; fi
           exit 1
 
       - name: Bump the version, commit and tag
