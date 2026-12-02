@@ -9,6 +9,22 @@
     "imageUrl": "https://raw.githubusercontent.com/SamsungMapleFin/jellyfin-plugin-samsungmaplefin/main/images/thumb.png",
     "versions": [
       {
+        "version": "0.2.12.1",
+        "changelog": "app: SamsungMapleFin 0.5.34; Frame/{itemId}.jpg: one video frame at the TV's display size (feature frame-jpg) (Jellyfin 13.0.0)",
+        "targetAbi": "13.0.0.0",
+        "sourceUrl": "https://github.com/SamsungMapleFin/jellyfin-plugin-samsungmaplefin/releases/download/v0.2.12/samsungmaplefin_0.2.12.1.zip",
+        "checksum": "71b4142132aa0284de7eb87ddc187fb4",
+        "timestamp": "2026-12-02T08:54:34.0000000Z"
+      },
+      {
+        "version": "0.2.12.0",
+        "changelog": "app: SamsungMapleFin 0.5.34; Frame/{itemId}.jpg: one video frame at the TV's display size (feature frame-jpg) (Jellyfin 12.4.0)",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/SamsungMapleFin/jellyfin-plugin-samsungmaplefin/releases/download/v0.2.12/samsungmaplefin_0.2.12.0.zip",
+        "checksum": "49b17c63aad7be3e594cbc76a5f69d8a",
+        "timestamp": "2026-12-02T08:54:34.0000000Z"
+      },
+      {
         "version": "0.2.11.1",
         "changelog": "0.2.11: plugin picture in Jellyfin; Plugin picture in Jellyfin: images/thumb.png (manifest imageUrl, meta.json imagePath) (Jellyfin 13.0.0)",
         "targetAbi": "13.0.0.0",
