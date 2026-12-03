@@ -9,6 +9,22 @@
     "imageUrl": "https://raw.githubusercontent.com/SamsungMapleFin/jellyfin-plugin-samsungmaplefin/main/images/thumb.png",
     "versions": [
       {
+        "version": "0.2.16.1",
+        "changelog": "app: SamsungMapleFin 0.5.38; Remove an unfinished API proxy that was committed by mistake (broke the build); TV view and remote control for administrators (feature tv-remote), server request log lines, app build upload (Jellyfin 13.0.0)",
+        "targetAbi": "13.0.0.0",
+        "sourceUrl": "https://github.com/SamsungMapleFin/jellyfin-plugin-samsungmaplefin/releases/download/v0.2.16/samsungmaplefin_0.2.16.1.zip",
+        "checksum": "7cd6e017a8b1228c88ef7264c90b44f2",
+        "timestamp": "2026-12-03T13:01:59.0000000Z"
+      },
+      {
+        "version": "0.2.16.0",
+        "changelog": "app: SamsungMapleFin 0.5.38; Remove an unfinished API proxy that was committed by mistake (broke the build); TV view and remote control for administrators (feature tv-remote), server request log lines, app build upload (Jellyfin 12.4.0)",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/SamsungMapleFin/jellyfin-plugin-samsungmaplefin/releases/download/v0.2.16/samsungmaplefin_0.2.16.0.zip",
+        "checksum": "9db75db127fa483bd0f6f6999efad1a8",
+        "timestamp": "2026-12-03T13:01:59.0000000Z"
+      },
+      {
         "version": "0.2.15.1",
         "changelog": "app: SamsungMapleFin 0.5.37; TV logs: the app sends its log lines, admins read them in the dashboard or via the API (feature tv-logs) (Jellyfin 13.0.0)",
         "targetAbi": "13.0.0.0",
