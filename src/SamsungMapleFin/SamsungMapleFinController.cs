@@ -58,7 +58,7 @@ public partial class SamsungMapleFinController : ControllerBase
     public ActionResult<object> Info()
     {
         var app = AppBundle.Current;
-        var features = new List<string> { "hls-v2-playlist", "hls-master-v2", "segment-head", "sps-constraint-fix", "start-sec", "trickplay-thumb", "frame-jpg", "slim-api" };
+        var features = new List<string> { "hls-v2-playlist", "hls-master-v2", "segment-head", "sps-constraint-fix", "start-sec", "trickplay-thumb", "frame-jpg" };
         if (app is not null)
         {
             features.Add("app");
@@ -152,39 +152,6 @@ public partial class SamsungMapleFinController : ControllerBase
         }
 
         return File(data, type);
-    }
-
-    /// <summary>
-    /// A Jellyfin API GET for the TV app, answered smaller (<see cref="JsonSlimmer"/>): /SamsungMapleFin/Api/Items/{id}?...
-    /// = /Items/{id}?... with the caller's own credentials (forwarded), so it can do nothing the caller
-    /// could not do directly. Non-JSON answers pass through unchanged.
-    /// </summary>
-    [HttpGet("Api/{**path}")]
-    [Authorize]
-    public async Task<IActionResult> Api([FromRoute] string path, CancellationToken ct)
-    {
-        if (string.IsNullOrEmpty(path) || path.Contains("..", StringComparison.Ordinal) || path.StartsWith("SamsungMapleFin", StringComparison.OrdinalIgnoreCase)
-            || path.StartsWith("MapleFin", StringComparison.OrdinalIgnoreCase))
-        {
-            return BadRequest();
-        }
-
-        using var client = CreateClient();
-        using var req = BuildRequest("/" + path);
-        using var resp = await client.SendAsync(req, ct).ConfigureAwait(false);
-        byte[] body = await resp.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
-        string type = resp.Content.Headers.ContentType?.ToString() ?? "application/octet-stream";
-        Response.Headers.CacheControl = "no-cache";
-        if (resp.IsSuccessStatusCode && type.Contains("json", StringComparison.OrdinalIgnoreCase))
-        {
-            string? slim = JsonSlimmer.Slim(Encoding.UTF8.GetString(body));
-            if (slim is not null)
-            {
-                return Content(slim, "application/json; charset=utf-8");
-            }
-        }
-
-        return new FileContentResult(body, type) { }.WithStatus((int)resp.StatusCode);
     }
 
     /// <summary>Jellyfin main.m3u8 rewritten to HLS protocol v2.</summary>
@@ -582,29 +549,4 @@ public partial class SamsungMapleFinController : ControllerBase
 
     /// <summary>Base URL as the client sees this server (scheme://host[:port]/basepath).</summary>
     private string PublicBase() => Request.Scheme + "://" + Request.Host.Value + Request.PathBase.Value;
-}
-
-internal static class ResultExtensions
-{
-    /// <summary>A file result that keeps the upstream status code.</summary>
-    public static IActionResult WithStatus(this FileContentResult r, int status) => status == StatusCodes.Status200OK ? r : new StatusCodeResultWithBody(r, status);
-
-    private sealed class StatusCodeResultWithBody : IActionResult
-    {
-        private readonly FileContentResult _inner;
-        private readonly int _status;
-
-        public StatusCodeResultWithBody(FileContentResult inner, int status)
-        {
-            _inner = inner;
-            _status = status;
-        }
-
-        public async Task ExecuteResultAsync(ActionContext context)
-        {
-            context.HttpContext.Response.StatusCode = _status;
-            context.HttpContext.Response.ContentType = _inner.ContentType;
-            await context.HttpContext.Response.Body.WriteAsync(_inner.FileContents).ConfigureAwait(false);
-        }
-    }
 }
