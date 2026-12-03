@@ -9,6 +9,22 @@
     "imageUrl": "https://raw.githubusercontent.com/SamsungMapleFin/jellyfin-plugin-samsungmaplefin/main/images/thumb.png",
     "versions": [
       {
+        "version": "0.2.15.1",
+        "changelog": "app: SamsungMapleFin 0.5.37; TV logs: the app sends its log lines, admins read them in the dashboard or via the API (feature tv-logs) (Jellyfin 13.0.0)",
+        "targetAbi": "13.0.0.0",
+        "sourceUrl": "https://github.com/SamsungMapleFin/jellyfin-plugin-samsungmaplefin/releases/download/v0.2.15/samsungmaplefin_0.2.15.1.zip",
+        "checksum": "607c61e8fe48ac1df3a02578d80dc671",
+        "timestamp": "2026-12-03T08:51:34.0000000Z"
+      },
+      {
+        "version": "0.2.15.0",
+        "changelog": "app: SamsungMapleFin 0.5.37; TV logs: the app sends its log lines, admins read them in the dashboard or via the API (feature tv-logs) (Jellyfin 12.4.0)",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/SamsungMapleFin/jellyfin-plugin-samsungmaplefin/releases/download/v0.2.15/samsungmaplefin_0.2.15.0.zip",
+        "checksum": "88355c3021212e45ad0b051847973d71",
+        "timestamp": "2026-12-03T08:51:34.0000000Z"
+      },
+      {
         "version": "0.2.14.1",
         "changelog": "app: SamsungMapleFin 0.5.36 (Jellyfin 13.0.0)",
         "targetAbi": "13.0.0.0",
