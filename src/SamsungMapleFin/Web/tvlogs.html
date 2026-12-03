@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>SamsungMapleFin</title>
+</head>
+<body>
+<div id="SmfTvLogsPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-select,emby-checkbox">
+    <div data-role="content">
+        <div class="content-primary">
+            <style>
+                #SmfTvLogsPage .smf-bar { display: flex; flex-wrap: wrap; gap: .6em; align-items: center; margin: .8em 0; }
+                #SmfTvLogsPage .smf-bar > * { margin: 0; }
+                #SmfTvLogsPage .smf-meta { opacity: .75; font-size: .9em; margin: .3em 0 .6em; }
+                #SmfTvLogsPage pre.smf-log { background: rgba(0,0,0,.35); border-radius: 6px; padding: .8em; height: 60vh; overflow: auto;
+                    font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-all; margin: 0; }
+                #SmfTvLogsPage .smf-err { color: #ff7b72; }
+                #SmfTvLogsPage .smf-warn { color: #e3b341; }
+                #SmfTvLogsPage .smf-boot { color: #58a6ff; font-weight: bold; }
+                #SmfTvLogsPage .smf-dim { opacity: .6; }
+                #SmfTvLogsPage code { font-size: .9em; }
+                #SmfTvLogsPage details { margin-top: 1.2em; }
+            </style>
+            <h2 class="sectionTitle">SamsungMapleFin: TV logs</h2>
+            <p class="smf-meta">Log lines the SamsungMapleFin app on the TV sends to this server (every few seconds while it runs).
+                The newest 5000 lines per TV are kept here; everything is also appended to files in the plugin's data folder (<code>tvlogs/</code>).</p>
+
+            <div class="checkboxContainer">
+                <label>
+                    <input is="emby-checkbox" type="checkbox" id="smfEnable">
+                    <span>Accept logs from TVs</span>
+                </label>
+            </div>
+
+            <div class="smf-bar">
+                <select is="emby-select" id="smfDevice" label="TV" style="min-width: 22em"></select>
+                <input is="emby-input" type="search" id="smfFilter" label="Filter (text or /regex/)" style="min-width: 16em">
+            </div>
+            <div class="smf-bar">
+                <label><input is="emby-checkbox" type="checkbox" id="smfLive" checked><span>Live</span></label>
+                <label><input is="emby-checkbox" type="checkbox" id="smfLastBoot"><span>Only the last app start</span></label>
+                <label><input is="emby-checkbox" type="checkbox" id="smfFollow" checked><span>Follow the end</span></label>
+                <button is="emby-button" type="button" class="raised" id="smfDownload"><span>Download .txt</span></button>
+                <button is="emby-button" type="button" class="raised" id="smfCopy"><span>Copy</span></button>
+                <button is="emby-button" type="button" class="raised button-delete" id="smfClear"><span>Clear</span></button>
+            </div>
+            <div class="smf-meta" id="smfInfo"></div>
+            <pre class="smf-log" id="smfLog"></pre>
+
+            <details>
+                <summary>API (scripts, agents)</summary>
+                <p class="smf-meta">Administrator token (Dashboard → API Keys) as <code>ApiKey=</code> or an <code>Authorization: MediaBrowser Token="…"</code> header.</p>
+                <pre class="smf-log" style="height:auto" id="smfApi"></pre>
+            </details>
+        </div>
+    </div>
+    <script type="text/javascript">
+        (function () {
+            var pluginId = 'df779506-c262-464e-a239-e9a2d4624227';
+            var page = document.querySelector('#SmfTvLogsPage');
+            var S = { device: '', after: 0, lines: [], timer: 0, devices: [], busy: false };
+
+            function $(id) { return page.querySelector('#' + id); }
+            function url(p) { return ApiClient.getUrl('SamsungMapleFin/Logs' + p); }
+            function get(p, type) {
+                return ApiClient.ajax({ type: 'GET', url: url(p), dataType: type || 'json' });
+            }
+            function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+            function ago(iso) {
+                var s = Math.round((Date.now() - new Date(iso).getTime()) / 1000);
+                if (s < 60) return s + ' s ago';
+                if (s < 3600) return Math.round(s / 60) + ' min ago';
+                if (s < 86400) return Math.round(s / 3600) + ' h ago';
+                return new Date(iso).toLocaleString();
+            }
+            function matcher() {
+                var f = $('smfFilter').value;
+                if (!f) return null;
+                var m = /^\/(.*)\/([a-z]*)$/.exec(f);
+                if (m) { try { var re = new RegExp(m[1], m[2] || 'i'); return function (l) { return re.test(l); }; } catch (e) { /* plain */ } }
+                f = f.toLowerCase();
+                return function (l) { return l.toLowerCase().indexOf(f) >= 0; };
+            }
+            function visible() {
+                var m = matcher();
+                var dev = current();
+                var lastBoot = $('smfLastBoot').checked && dev ? dev.Boot : null;
+                return S.lines.filter(function (e) {
+                    return (!lastBoot || e.Boot === lastBoot) && (!m || m(e.Line));
+                });
+            }
+            function lineHtml(e, prevBoot) {
+                var t = new Date(e.Received).toLocaleTimeString();
+                var cls = /\berror\b|ERROR|EXC |exception/i.test(e.Line) ? 'smf-err' : /\bWARN\b|warn/.test(e.Line) ? 'smf-warn' : '';
+                var head = e.Boot !== prevBoot ? '<span class="smf-boot">── app start ' + esc(e.Boot) + ' ──</span>\n' : '';
+                return head + '<span class="smf-dim">' + esc(t) + '</span> ' + (cls ? '<span class="' + cls + '">' + esc(e.Line) + '</span>' : esc(e.Line));
+            }
+            function render() {
+                var v = visible();
+                var out = [];
+                var prev = null;
+                for (var i = 0; i < v.length; i++) { out.push(lineHtml(v[i], prev)); prev = v[i].Boot; }
+                var el = $('smfLog');
+                var atEnd = el.scrollTop + el.clientHeight >= el.scrollHeight - 30;
+                el.innerHTML = out.join('\n') || '<span class="smf-dim">(no lines' + (S.device ? '' : ': no TV has sent logs yet') + ')</span>';
+                if ($('smfFollow').checked || atEnd) el.scrollTop = el.scrollHeight;
+                var d = current();
+                $('smfInfo').innerHTML = d
+                    ? esc((d.DeviceName || 'TV') + ' · app ' + (d.AppVersion || '?') + ' · user ' + (d.UserName || '?') + ' · ' + (d.RemoteAddress || '') +
+                        ' · last seen ' + ago(d.LastSeen) + ' · ' + S.lines.length + ' lines loaded, ' + v.length + ' shown')
+                    : '';
+            }
+            function current() {
+                for (var i = 0; i < S.devices.length; i++) if (S.devices[i].DeviceId === S.device) return S.devices[i];
+                return null;
+            }
+            function apiHelp() {
+                var base = ApiClient.serverAddress();
+                var id = S.device || '<deviceId>';
+                $('smfApi').textContent =
+                    '# devices\ncurl -s "' + base + '/SamsungMapleFin/Logs?ApiKey=$KEY"\n\n' +
+                    '# whole log as text (last app start only: &boot=last)\ncurl -s "' + base + '/SamsungMapleFin/Logs/' + id + '/text?ApiKey=$KEY"\n\n' +
+                    '# follow: JSON lines with Seq > after (poll with the last Seq)\ncurl -s "' + base + '/SamsungMapleFin/Logs/' + id + '?after=0&limit=1000&ApiKey=$KEY"\n\n' +
+                    '# clear\ncurl -s -X DELETE "' + base + '/SamsungMapleFin/Logs/' + id + '?ApiKey=$KEY"';
+            }
+            function loadDevices() {
+                return get('').then(function (r) {
+                    S.devices = r.Devices || [];
+                    $('smfEnable').checked = !!r.Enabled;
+                    var sel = $('smfDevice');
+                    var keep = S.device;
+                    sel.innerHTML = S.devices.map(function (d) {
+                        return '<option value="' + esc(d.DeviceId) + '">' + esc((d.DeviceName || d.DeviceId) + ' (' + (d.UserName || '?') + ', ' + ago(d.LastSeen) + ')') + '</option>';
+                    }).join('');
+                    if (!keep || !current()) keep = S.devices.length ? S.devices[0].DeviceId : '';
+                    sel.value = keep;
+                    if (keep !== S.device) { S.device = keep; S.after = 0; S.lines = []; }
+                    apiHelp();
+                });
+            }
+            function poll() {
+                if (!S.device || S.busy) { render(); return Promise.resolve(); }
+                S.busy = true;
+                return get('/' + encodeURIComponent(S.device) + '?limit=5000&after=' + S.after).then(function (r) {
+                    S.busy = false;
+                    var es = r.Entries || [];
+                    for (var i = 0; i < es.length; i++) S.lines.push(es[i]);
+                    if (S.lines.length > 5000) S.lines = S.lines.slice(S.lines.length - 5000);
+                    if (es.length) S.after = es[es.length - 1].Seq;
+                    if (r.Device) for (var j = 0; j < S.devices.length; j++) if (S.devices[j].DeviceId === r.Device.DeviceId) S.devices[j] = r.Device;
+                    render();
+                }, function () { S.busy = false; });
+            }
+            function schedule() {
+                clearTimeout(S.timer);
+                if (!$('smfLive').checked) return;
+                S.timer = setTimeout(function () {
+                    var n = (S.tick = (S.tick || 0) + 1);
+                    (n % 15 === 0 ? loadDevices() : Promise.resolve()).then(poll).then(schedule, schedule);
+                }, 2000);
+            }
+            function text() {
+                return visible().map(function (e) { return e.Received + ' #' + e.Seq + ' [' + e.Boot + '] ' + e.Line; }).join('\n') + '\n';
+            }
+
+            $('smfDevice').addEventListener('change', function () {
+                S.device = this.value; S.after = 0; S.lines = []; apiHelp(); poll();
+            });
+            $('smfFilter').addEventListener('input', render);
+            $('smfLastBoot').addEventListener('change', render);
+            $('smfLive').addEventListener('change', schedule);
+            $('smfDownload').addEventListener('click', function () {
+                var a = document.createElement('a');
+                a.href = URL.createObjectURL(new Blob([text()], { type: 'text/plain' }));
+                a.download = 'tv-log-' + (S.device || 'none') + '-' + new Date().toISOString().replace(/[:.]/g, '-') + '.txt';
+                document.body.appendChild(a); a.click(); a.remove();
+            });
+            $('smfCopy').addEventListener('click', function () {
+                if (navigator.clipboard) navigator.clipboard.writeText(text()).then(function () { Dashboard.alert('Copied'); });
+            });
+            $('smfClear').addEventListener('click', function () {
+                if (!S.device || !confirm('Delete all stored logs of this TV?')) return;
+                ApiClient.ajax({ type: 'DELETE', url: url('/' + encodeURIComponent(S.device)) }).then(function () {
+                    S.device = ''; S.lines = []; S.after = 0; return loadDevices().then(poll);
+                });
+            });
+            $('smfEnable').addEventListener('change', function () {
+                var on = this.checked;
+                ApiClient.getPluginConfiguration(pluginId).then(function (c) {
+                    c.EnableTvLogs = on;
+                    return ApiClient.updatePluginConfiguration(pluginId, c);
+                }).then(function (r) { Dashboard.processPluginConfigurationUpdateResult(r); });
+            });
+
+            page.addEventListener('pageshow', function () {
+                Dashboard.showLoadingMsg();
+                loadDevices().then(poll).then(function () { Dashboard.hideLoadingMsg(); schedule(); }, function () { Dashboard.hideLoadingMsg(); });
+            });
+            page.addEventListener('pagehide', function () { clearTimeout(S.timer); });
+        })();
+    </script>
+</div>
+</body>
+</html>

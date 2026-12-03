@@ -63,8 +63,9 @@ With the plugin the TV plays one continuous stream.
 ## Safety
 
 The plugin only **adds routes** under `/SamsungMapleFin/*` (plus the aliases below). There is no middleware,
-no request filter, no scheduled task and no configuration change, so the web client and every other Jellyfin
-client behave exactly as before.
+no request filter, no scheduled task and no change to Jellyfin's configuration, so the web client and every
+other Jellyfin client behave exactly as before. Its one setting ("Accept logs from TVs", on the plugin's
+dashboard page) only concerns its own `Logs` routes.
 
 Every request is forwarded over loopback (`http://127.0.0.1:<port><base path>`) to Jellyfin's own
 `/Videos/{id}/...` endpoints with the same query string and authentication headers. Jellyfin's normal
@@ -147,7 +148,7 @@ the TV app (no user data), so they need no authentication. They are also availab
 
 | Route | What it does |
 |---|---|
-| `/SamsungMapleFin/Info` | Anonymous. `{"Name":"SamsungMapleFin","Version":"…","Features":["hls-v2-playlist","hls-master-v2","segment-head","sps-constraint-fix","start-sec","trickplay-thumb"]}`, used by clients to detect the plugin |
+| `/SamsungMapleFin/Info` | Anonymous. `{"Name":"SamsungMapleFin","Version":"…","Features":["hls-v2-playlist","hls-master-v2","segment-head","sps-constraint-fix","start-sec","trickplay-thumb","frame-jpg","tv-logs"]}`, used by clients to detect the plugin |
 | `/SamsungMapleFin/Hls/{itemId}/main.m3u8?<query>` | `/Videos/{itemId}/main.m3u8?<query>` rewritten to HLS v2; segment URIs point to the plugin's `seg/` route. Extra parameters: `SmfStartSec=<seconds>` starts the playlist at the segment that contains this position; `SmfInfo=1` returns only `#EXT-X-SMF-START:<s>` plus the first segment URI (for the client's own warm-up, never for the TV player) |
 | `/SamsungMapleFin/Hls/{itemId}/master.m3u8?<query>` | `/Videos/{itemId}/master.m3u8` reduced to `PROGRAM-ID` / `BANDWIDTH` variants that point to the plugin's `main.m3u8`; trickplay / `IMAGE` entries dropped |
 | `/SamsungMapleFin/Hls/{itemId}/seg/{playlistId}/{segmentId}.ts?<query>` | `/Videos/{itemId}/hls1/{playlistId}/{segmentId}.ts`, streamed with `Content-Length` and the SPS fix; `HEAD` is answered without starting a transcode |
@@ -159,6 +160,29 @@ the TV app (no user data), so they need no authentication. They are also availab
 
 Authentication is Jellyfin's own. The TV player cannot send headers, so pass the token as `ApiKey=<token>`
 in the query (`api_key` is rejected by Jellyfin's HLS endpoints).
+
+### TV logs (`tv-logs`)
+
+The SamsungMapleFin app sends its log lines to the server (app 0.5.37+), so a problem on the TV can be
+followed without any developer setup. Administrators open **Dashboard → SamsungMapleFin TV logs**
+(also under the plugin's settings): pick the TV, watch the lines live, filter (text or `/regex/`), limit
+to the last app start, download or clear. The newest 5000 lines per TV are kept in memory; all lines are
+appended to `tvlogs/<deviceId>.log` in the plugin's data folder (rotated at 4 MB), so they survive a
+restart. Turning off "Accept logs from TVs" removes `tv-logs` from `Info` and the app stops sending.
+
+| Route | What it does |
+|---|---|
+| `POST /SamsungMapleFin/Logs?deviceId=&device=&appVersion=&boot=` | Any signed-in user (the TV). Body `text/plain`, one log line per line (max 256 KB / 2000 lines). Device fields default to the `Authorization` header's |
+| `GET /SamsungMapleFin/Logs` | Admin. `{"Enabled":true,"Devices":[{"DeviceId","DeviceName","AppVersion","UserName","RemoteAddress","LastSeen","Boot","LastSeq","Lines"}]}` |
+| `GET /SamsungMapleFin/Logs/{deviceId}?after=<seq>&limit=` | Admin. `{"Device":{…},"Entries":[{"Seq","Received","Boot","Line"}]}`, lines with `Seq > after` (follow a TV by polling with the last `Seq`) |
+| `GET /SamsungMapleFin/Logs/{deviceId}/text?after=&limit=&boot=` | Admin. The same as plain text, one `<received> #<seq> [<boot>] <line>` per line; `boot=last` = only the newest app start |
+| `DELETE /SamsungMapleFin/Logs/{deviceId}` | Admin. Forget the TV's logs (memory and files) |
+
+```sh
+KEY=<admin API key>   # Dashboard -> API Keys
+curl -s "http://<jellyfin>:8096/SamsungMapleFin/Logs?ApiKey=$KEY"                          # which TVs
+curl -s "http://<jellyfin>:8096/SamsungMapleFin/Logs/<deviceId>/text?boot=last&ApiKey=$KEY"  # last app start
+```
 
 ### Client usage
 

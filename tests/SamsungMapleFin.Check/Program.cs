@@ -115,4 +115,29 @@ if (args.Length > 2)
     Check(wl.Contains("size=\"" + app.Zip.Length + "\"") && wl.Contains("<download>http://tv.example:8096/SamsungMapleFin/App/widget.zip</download>"), "app: widgetlist.xml");
 }
 
+// TV logs: store, ring limit, persistence across a restart, device id safety, auth header fields
+{
+    var dir = Path.Combine(Path.GetTempPath(), "smf-tvlogs-" + Guid.NewGuid().ToString("N"));
+    var st = new TvLogStore(dir);
+    var dev = new TvLogDevice { DeviceId = "tv/../1", DeviceName = "Samsung LE37C650", AppVersion = "0.5.37", UserName = "u" };
+    Check(TvLogStore.SafeId("tv/../1") == "tv____1" && TvLogStore.SafeId("") == "", "logs: file-safe device id");
+    int k = st.Add(dev, "b1", new[] { "12:00:00 play: one", "", "12:00:01 seek: two\r" });
+    Check(k == 2 && st.Devices().Count == 1 && st.Devices()[0].DeviceId == "tv____1", "logs: batch stored, empty lines skipped");
+    var r1 = st.Read("tv____1", 0, 100);
+    Check(r1.Count == 2 && r1[0].Seq == 1 && r1[1].Line == "12:00:01 seek: two" && st.Read("tv____1", 1, 100).Count == 1, "logs: read after seq");
+    st.Add(dev, "b2", Enumerable.Range(0, TvLogStore.MaxLines + 10).Select(i => "l" + i));
+    Check(st.Read("tv____1", 0, 0).Count == TvLogStore.MaxLines && st.Read("tv____1", 0, 5).Last().Line == "l" + (TvLogStore.MaxLines + 9), "logs: ring keeps the newest MaxLines");
+    var st2 = new TvLogStore(dir);
+    var d2 = st2.Device("tv____1");
+    Check(d2 is not null && d2.AppVersion == "0.5.37" && d2.Boot == "b2" && d2.LastSeq == TvLogStore.MaxLines + 12, "logs: device restored after restart");
+    var back = st2.Read("tv____1", 0, 0);
+    Check(back.Count == TvLogStore.MaxLines && back.Last().Line == "l" + (TvLogStore.MaxLines + 9) && back.Last().Boot == "b2", "logs: lines restored after restart");
+    st2.Add(dev, "b3", new[] { "after restart" });
+    Check(st2.Read("tv____1", 0, 1)[0].Seq == TvLogStore.MaxLines + 13, "logs: seq continues after restart");
+    Check(st2.Clear("tv____1") && st2.Devices().Count == 0 && !Directory.GetFiles(dir).Any(), "logs: clear removes memory + files");
+    Directory.Delete(dir, true);
+    var h = "MediaBrowser Client=\"SamsungMapleFin\", Device=\"Samsung%20TV\", DeviceId=\"abc\", Version=\"0.5.37\", Token=\"x\"";
+    Check(TvLogsController.AuthField(h, "DeviceId") == "abc" && TvLogsController.AuthField(h, "Device") == "Samsung TV" && TvLogsController.AuthField(h, "Nope") == "", "logs: authorization header fields");
+}
+
 return fail;

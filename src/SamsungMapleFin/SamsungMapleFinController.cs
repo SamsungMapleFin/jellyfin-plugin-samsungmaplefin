@@ -63,6 +63,11 @@ public class SamsungMapleFinController : ControllerBase
             features.Add("app");
         }
 
+        if (Plugin.Instance?.Configuration.EnableTvLogs ?? false)
+        {
+            features.Add("tv-logs");
+        }
+
         return new
         {
             Name = "SamsungMapleFin",
