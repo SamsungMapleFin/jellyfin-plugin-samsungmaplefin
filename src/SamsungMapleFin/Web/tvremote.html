@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>SamsungMapleFin</title>
+</head>
+<body>
+<div id="SmfTvViewPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-select,emby-checkbox">
+    <div data-role="content">
+        <div class="content-primary">
+            <style>
+                #SmfTvViewPage .smf-bar { display: flex; flex-wrap: wrap; gap: .6em; align-items: center; margin: .6em 0; }
+                #SmfTvViewPage .smf-bar > * { margin: 0; }
+                #SmfTvViewPage .smf-meta { opacity: .75; font-size: .9em; margin: .3em 0 .6em; }
+                #SmfTvViewPage .smf-screen-wrap { position: relative; width: 100%; max-width: 1280px; aspect-ratio: 16 / 9; background: #000; border-radius: 6px; overflow: hidden; outline: none; }
+                #SmfTvViewPage .smf-screen-wrap:focus { box-shadow: 0 0 0 3px #00a4dc; }
+                #SmfTvViewPage iframe.smf-screen { position: absolute; left: 0; top: 0; width: 960px; height: 540px; border: 0; transform-origin: 0 0; pointer-events: none; background: transparent; }
+                #SmfTvViewPage .smf-badge { position: absolute; right: 8px; top: 8px; z-index: 3; background: rgba(0,0,0,.65); color: #ddd; font-size: 12px; padding: 3px 8px; border-radius: 10px; pointer-events: none; }
+                #SmfTvViewPage .smf-hint { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; z-index: 3; color: #bbb; font-size: 12px; pointer-events: none; }
+                #SmfTvViewPage .smf-keys { display: flex; flex-wrap: wrap; gap: 4px; }
+                #SmfTvViewPage .smf-keys button { min-width: 3.2em; padding: .35em .6em; margin: 0; }
+                #SmfTvViewPage .smf-k-red { background: #a22 !important; } #SmfTvViewPage .smf-k-green { background: #2a2 !important; }
+                #SmfTvViewPage .smf-k-yellow { background: #aa2 !important; color: #000 !important; } #SmfTvViewPage .smf-k-blue { background: #22a !important; }
+                #SmfTvViewPage pre.smf-pre { background: rgba(0,0,0,.35); border-radius: 6px; padding: .7em; max-height: 45vh; overflow: auto;
+                    font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-all; margin: .4em 0; }
+                #SmfTvViewPage .smf-err { color: #ff7b72; } #SmfTvViewPage .smf-warn { color: #e3b341; } #SmfTvViewPage .smf-srv { color: #7ee787; } #SmfTvViewPage .smf-dim { opacity: .6; }
+                #SmfTvViewPage details { margin-top: 1em; }
+                #SmfTvViewPage summary { cursor: pointer; font-weight: bold; padding: .3em 0; }
+                #SmfTvViewPage textarea { width: 100%; min-height: 6em; font: 12px ui-monospace, monospace; background: rgba(0,0,0,.3); color: inherit; border: 1px solid #444; border-radius: 4px; }
+                #SmfTvViewPage table.smf-cmds { border-collapse: collapse; width: 100%; font-size: 12px; }
+                #SmfTvViewPage table.smf-cmds td { border-top: 1px solid rgba(255,255,255,.1); padding: 3px 6px; vertical-align: top; }
+                #SmfTvViewPage code { font-size: .9em; }
+            </style>
+            <h2 class="sectionTitle">SamsungMapleFin: TV view</h2>
+            <p class="smf-meta">The app as the TV shows it right now (its own page, styles and pictures; the video plane is a server frame
+                at the playback position). Click the picture, then use the keyboard: arrows, Enter = OK, Backspace / Esc = Return,
+                Space = play/pause, I = info, T = tools, R G Y B = colour keys, 0-9.</p>
+
+            <div class="smf-bar">
+                <select is="emby-select" id="smfDevice" label="TV" style="min-width: 22em"></select>
+                <span class="smf-meta" id="smfInfo"></span>
+            </div>
+
+            <div class="smf-screen-wrap" id="smfWrap" tabindex="0">
+                <iframe class="smf-screen" id="smfScreen" sandbox="allow-same-origin" title="TV screen"></iframe>
+                <div class="smf-badge" id="smfBadge">…</div>
+                <div class="smf-hint" id="smfHint"></div>
+            </div>
+
+            <div class="smf-bar smf-keys" id="smfKeys"></div>
+
+            <details open>
+                <summary>Playback and seek experiments</summary>
+                <div class="smf-bar">
+                    <span>Seek method:</span>
+                    <label><input type="radio" name="smfSeekMode" value="trim"> trimmed playlist (default)</label>
+                    <label><input type="radio" name="smfSeekMode" value="resume"> full playlist + ResumePlay</label>
+                    <label><input type="radio" name="smfSeekMode" value="jump"> native JumpForward / JumpBackward</label>
+                </div>
+                <div class="smf-bar">
+                    <input is="emby-input" type="number" id="smfSeekSec" label="Seek to (s)" style="width: 9em">
+                    <button is="emby-button" type="button" class="raised" id="smfSeek"><span>Seek</span></button>
+                    <input is="emby-input" type="text" id="smfItem" label="Item id" style="width: 22em">
+                    <input is="emby-input" type="number" id="smfStart" label="Start (s)" style="width: 7em">
+                    <button is="emby-button" type="button" class="raised" id="smfPlay"><span>Play item</span></button>
+                </div>
+                <p class="smf-meta">Each method is logged on the TV (<code>seek:</code>, <code>time mode</code>, <code>perf: seek: OK -&gt; first frame</code>) and on the server
+                    (<code>srv:</code> lines: every playlist / segment the TV fetches, with timings), see the log below.</p>
+            </details>
+
+            <details open>
+                <summary>Log (TV + server)</summary>
+                <div class="smf-bar">
+                    <input is="emby-input" type="search" id="smfFilter" label="Filter (text or /regex/)" style="min-width: 16em">
+                    <label><input is="emby-checkbox" type="checkbox" id="smfNoHb" checked><span>Hide heartbeats</span></label>
+                    <label><input is="emby-checkbox" type="checkbox" id="smfFollow" checked><span>Follow the end</span></label>
+                </div>
+                <pre class="smf-pre" id="smfLog" style="height: 40vh"></pre>
+            </details>
+
+            <details>
+                <summary>Commands (also JavaScript)</summary>
+                <div class="smf-bar">
+                    <input is="emby-input" type="text" id="smfCmd" label="cmd" style="width: 9em" value="state">
+                    <input is="emby-input" type="text" id="smfText" label="text" style="min-width: 22em">
+                    <button is="emby-button" type="button" class="raised" id="smfSend"><span>Send</span></button>
+                    <button is="emby-button" type="button" class="raised" id="smfRestart"><span>Restart the app</span></button>
+                </div>
+                <textarea id="smfCode" placeholder="JavaScript run in the TV app (cmd eval), e.g. SamsungMapleFin.debugCommand({cmd:'navigate', text:'home'}) or a replaced function"></textarea>
+                <div class="smf-bar"><button is="emby-button" type="button" class="raised" id="smfEval"><span>Run on the TV</span></button></div>
+                <pre class="smf-pre" id="smfResult"></pre>
+                <table class="smf-cmds" id="smfCmds"></table>
+            </details>
+
+            <details>
+                <summary>State (JSON)</summary>
+                <pre class="smf-pre" id="smfState"></pre>
+            </details>
+
+            <details>
+                <summary>App build on the TVs</summary>
+                <p class="smf-meta" id="smfApp"></p>
+                <div class="smf-bar">
+                    <input type="file" id="smfZip" accept=".zip">
+                    <button is="emby-button" type="button" class="raised" id="smfUpload"><span>Upload and restart the app</span></button>
+                    <button is="emby-button" type="button" class="raised" id="smfUnupload"><span>Back to the plugin's app</span></button>
+                </div>
+                <p class="smf-meta">A release widget zip (<code>npm run package</code> in the app repository). TVs load it at their next app start;
+                    every upload gets a new version number (<code>&lt;version&gt;.&lt;n&gt;</code>), so no cache or "bad version" memory gets in the way.
+                    A build that does not start within 20 s is skipped by the TV, which then runs its bundled copy.</p>
+            </details>
+
+            <details>
+                <summary>Settings</summary>
+                <div class="checkboxContainer"><label><input is="emby-checkbox" type="checkbox" id="smfEnable"><span>TV view and remote control (for administrators)</span></label></div>
+                <div class="checkboxContainer"><label><input is="emby-checkbox" type="checkbox" id="smfEnableEval"><span>Allow running JavaScript on the TVs (eval)</span></label></div>
+            </details>
+
+            <details>
+                <summary>API (scripts, agents)</summary>
+                <p class="smf-meta">Administrator token (Dashboard → API Keys) as <code>ApiKey=</code> or an <code>Authorization: MediaBrowser Token="…"</code> header.</p>
+                <pre class="smf-pre" id="smfApi"></pre>
+            </details>
+        </div>
+    </div>
+    <script type="text/javascript">
+        (function () {
+            var pluginId = 'df779506-c262-464e-a239-e9a2d4624227';
+            var page = document.querySelector('#SmfTvViewPage');
+            var S = { device: '', devices: [], state: null, mirrorSeq: 0, timer: 0, busy: false, logAfter: 0, lines: [], frameKey: '', frameAt: 0, tvServer: '', html: '' };
+            var KEYS = [['up', '▲'], ['down', '▼'], ['left', '◀'], ['right', '▶'], ['enter', 'OK'], ['back', 'Return'], ['play', '▶ Play'], ['pause', '❚❚'], ['stop', '■'],
+                ['rw', '◀◀'], ['ff', '▶▶'], ['info', 'Info'], ['tools', 'Tools'], ['red', 'A'], ['green', 'B'], ['yellow', 'C'], ['blue', 'D'], ['exit', 'Exit']];
+            var KEYMAP = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'enter', Backspace: 'back', Escape: 'back', ' ': 'pause',
+                i: 'info', t: 'tools', r: 'red', g: 'green', y: 'yellow', b: 'blue', f: 'ff', w: 'rw', s: 'stop', p: 'play' };
+
+            function $(id) { return page.querySelector('#' + id); }
+            function base() { return ApiClient.serverAddress(); }
+            function api(method, path, body, raw) {
+                // Jellyfin 10.11+ refuses the legacy X-Emby-Token header: the standard Authorization one
+                var h = { 'Authorization': 'MediaBrowser Token="' + ApiClient.accessToken() + '"' };
+                if (body !== undefined && !raw) h['Content-Type'] = 'application/json';
+                return fetch(base() + '/SamsungMapleFin/' + path, { method: method, headers: h, body: body === undefined ? undefined : raw ? body : JSON.stringify(body) })
+                    .then(function (r) {
+                        if (r.status === 204) return null;
+                        if (!r.ok) return r.text().then(function (t) { throw new Error(r.status + ' ' + t); });
+                        return r.json();
+                    });
+            }
+            function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+            function ago(iso) {
+                var s = Math.round((Date.now() - new Date(iso).getTime()) / 1000);
+                return s < 60 ? s + ' s ago' : s < 3600 ? Math.round(s / 60) + ' min ago' : new Date(iso).toLocaleString();
+            }
+            function dev() {
+                for (var i = 0; i < S.devices.length; i++) if (S.devices[i].DeviceId === S.device) return S.devices[i];
+                return null;
+            }
+            function send(cmd, extra, wait) {
+                if (!S.device) return Promise.reject(new Error('no TV'));
+                var body = extra || {};
+                body.cmd = cmd;
+                return api('POST', 'Remote/' + encodeURIComponent(S.device) + '/Commands' + (wait ? '?wait=' + wait : ''), body).then(function (c) {
+                    if (c && c.Result !== undefined && c.Result !== null) $('smfResult').textContent = '#' + c.Id + ' ' + c.Cmd + ': ' + c.Result;
+                    return c;
+                }, function (e) { $('smfResult').textContent = String(e.message || e); });
+            }
+            function key(k) { send('key', { text: k }); }
+
+            // ---------- the screen: the TV's #app DOM with the app's own CSS + images ----------
+            function screenDoc() { return $('smfScreen').contentDocument; }
+            function initScreen() {
+                var appBase = base() + '/SamsungMapleFin/App/';
+                $('smfScreen').srcdoc = '<!doctype html><html><head><base href="' + appBase + '"><link rel="stylesheet" href="' + appBase + 'app.css">' +
+                    '<style>html,body{margin:0;width:960px;height:540px;overflow:hidden;background:#000}' +
+                    '#plane{position:absolute;left:0;top:0;width:960px;height:540px;overflow:hidden}#plane img{position:absolute;visibility:hidden}</style></head>' +
+                    '<body><div id="plane"><img id="bd" width="960" height="540" style="left:0;top:0"><img id="vf"></div><div id="app"></div></body></html>';
+                $('smfScreen').onload = function () { S.html = ''; S.mirrorSeq = 0; };
+            }
+            function fit() {
+                var w = $('smfWrap').clientWidth;
+                $('smfScreen').style.transform = 'scale(' + (w / 960) + ')';
+            }
+            function rewrite(html) {
+                // the TV addresses the server by its own URL; this browser may use another one
+                var tv = S.tvServer;
+                return tv && tv !== base() ? html.split(tv).join(base()) : html;
+            }
+            function applyMirror(html) {
+                var d = screenDoc();
+                if (!d || !d.getElementById('app')) return;
+                S.html = html;
+                d.getElementById('app').innerHTML = rewrite(html);
+            }
+            function applyPlane(st) {
+                var d = screenDoc();
+                if (!d || !d.getElementById('vf')) return;
+                var bd = d.getElementById('bd');
+                var vf = d.getElementById('vf');
+                var p = st && st.player;
+                var video = p && p.item && p.video && p.state !== 'idle';
+                if (video) {
+                    var a = p.area || { x: 0, y: 0, w: 960, h: 540 };
+                    var t = Math.max(0, Math.floor(p.pos || 0));
+                    // a new server frame every 5 s of playback (each one is an ffmpeg run on the server)
+                    var k = p.item + '/' + a.w + 'x' + a.h;
+                    if (k !== S.frameKey || Math.abs(t - S.frameAt) >= 5) {
+                        S.frameKey = k;
+                        S.frameAt = t;
+                        vf.src = base() + '/SamsungMapleFin/Frame/' + p.item + '.jpg?t=' + t + '&w=' + Math.min(a.w, 1280) + '&h=' + Math.min(a.h, 720) +
+                            (p.ms ? '&MediaSourceId=' + p.ms : '') + '&ApiKey=' + ApiClient.accessToken();
+                    }
+                    vf.style.left = a.x + 'px'; vf.style.top = a.y + 'px'; vf.width = a.w; vf.height = a.h;
+                    vf.style.visibility = 'visible';
+                } else vf.style.visibility = 'hidden';
+                var bu = st && st.backdrop;
+                if (!video && bu) {
+                    var u = rewrite(bu);
+                    if (bd.getAttribute('src') !== u) bd.src = u;
+                    bd.style.visibility = 'visible';
+                } else bd.style.visibility = 'hidden';
+            }
+
+            // ---------- polling ----------
+            function loadDevices() {
+                return api('GET', 'Remote').then(function (r) {
+                    S.devices = r.Devices || [];
+                    $('smfEnable').checked = !!r.Enabled;
+                    $('smfEnableEval').checked = !!r.EvalEnabled;
+                    var a = r.App || {};
+                    $('smfApp').textContent = 'Plugin app ' + (a.Embedded || '-') + (a.Override ? ' · uploaded build ' + a.Override + ' (served as ' + a.Served + ', ' + ago(a.UploadedAt) + ')' : '') +
+                        ' · TVs get ' + (a.Served || '-');
+                    var sel = $('smfDevice');
+                    var keep = S.device;
+                    sel.innerHTML = S.devices.map(function (d) {
+                        return '<option value="' + esc(d.DeviceId) + '">' + esc((d.DeviceName || d.DeviceId) + ' (' + (d.UserName || '?') + ', app ' + (d.AppVersion || '?') + ')') + '</option>';
+                    }).join('');
+                    if (!keep || !dev()) keep = S.devices.length ? S.devices[0].DeviceId : '';
+                    sel.value = keep;
+                    if (keep !== S.device) select(keep);
+                    apiHelp();
+                });
+            }
+            function select(id) {
+                S.device = id; S.mirrorSeq = 0; S.logAfter = 0; S.lines = []; S.html = ''; S.frameKey = '';
+                var d = screenDoc();
+                if (d && d.getElementById('app')) d.getElementById('app').innerHTML = '';
+                renderLog();
+            }
+            function poll() {
+                if (!S.device || S.busy) return Promise.resolve();
+                S.busy = true;
+                var id = encodeURIComponent(S.device);
+                return Promise.all([
+                    api('GET', 'Remote/' + id),
+                    api('GET', 'Remote/' + id + '/Mirror?after=' + (S.html ? S.mirrorSeq : 0)),
+                    api('GET', 'Logs/' + id + '?limit=1500&after=' + S.logAfter).then(null, function () { return null; }),
+                ]).then(function (r) {
+                    S.busy = false;
+                    var info = r[0];
+                    S.state = info.Device.State || null;
+                    S.tvServer = (S.state && S.state.server) || '';
+                    if (r[1]) { S.mirrorSeq = r[1].Seq; applyMirror(r[1].Html); }
+                    applyPlane(S.state);
+                    renderInfo(info.Device);
+                    renderCmds(info.Commands || []);
+                    if (r[2] && r[2].Entries && r[2].Entries.length) {
+                        for (var i = 0; i < r[2].Entries.length; i++) S.lines.push(r[2].Entries[i]);
+                        if (S.lines.length > 3000) S.lines = S.lines.slice(S.lines.length - 3000);
+                        S.logAfter = r[2].Entries[r[2].Entries.length - 1].Seq;
+                        renderLog();
+                    }
+                }, function (e) { S.busy = false; $('smfBadge').textContent = String(e.message || e); });
+            }
+            function schedule() {
+                clearTimeout(S.timer);
+                S.timer = setTimeout(function () {
+                    var n = (S.tick = (S.tick || 0) + 1);
+                    (n % 20 === 0 ? loadDevices() : Promise.resolve()).then(poll).then(schedule, schedule);
+                }, 700);
+            }
+
+            // ---------- rendering ----------
+            function renderInfo(d) {
+                var st = d.State || {};
+                var p = st.player || {};
+                var fresh = (Date.now() - new Date(d.LastSync).getTime()) < 5000;
+                $('smfBadge').textContent = (fresh ? '● live' : '○ last sync ' + ago(d.LastSync)) + ' · ' + (st.screen || '-') +
+                    (p.state && p.state !== 'idle' ? ' · ' + p.state + ' ' + fmt(p.pos) + ' / ' + fmt(p.dur) : '');
+                $('smfInfo').textContent = (d.DeviceName || '') + ' · app ' + (d.AppVersion || '?') + (st.shell ? ' (' + st.shell + ')' : '') + ' · ' + (d.RemoteAddress || '');
+                $('smfHint').textContent = document.activeElement === $('smfWrap') ? '' : 'click the picture to control the TV with the keyboard';
+                $('smfState').textContent = JSON.stringify(st, null, 2);
+                var m = st.seekMode || 'trim';
+                var radios = page.querySelectorAll('input[name=smfSeekMode]');
+                for (var i = 0; i < radios.length; i++) if (!S.seekModeTouched) radios[i].checked = radios[i].value === m;
+                if (p.item && !$('smfItem').value) $('smfItem').value = p.item;
+            }
+            function fmt(s) {
+                s = Math.max(0, Math.round(s || 0));
+                var h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60;
+                return (h ? h + ':' + (m < 10 ? '0' : '') : '') + m + ':' + (x < 10 ? '0' : '') + x;
+            }
+            function renderCmds(cs) {
+                $('smfCmds').innerHTML = cs.map(function (c) {
+                    var arg = c.Text || c.Code || c.Url || (c.Sec !== null && c.Sec !== undefined ? c.Sec : '');
+                    return '<tr><td class="smf-dim">#' + c.Id + ' ' + esc(new Date(c.Created).toLocaleTimeString()) + '</td><td>' + esc(c.Cmd + ' ' + String(arg).substring(0, 120)) + '</td><td>' +
+                        (c.Done ? esc(String(c.Result).substring(0, 400)) : '<span class="smf-dim">' + (c.Sent ? 'sent…' : 'queued…') + '</span>') + '</td></tr>';
+                }).join('');
+            }
+            function matcher() {
+                var f = $('smfFilter').value;
+                if (!f) return null;
+                var m = /^\/(.*)\/([a-z]*)$/.exec(f);
+                if (m) { try { var re = new RegExp(m[1], m[2] || 'i'); return function (l) { return re.test(l); }; } catch (e) { /* plain */ } }
+                f = f.toLowerCase();
+                return function (l) { return l.toLowerCase().indexOf(f) >= 0; };
+            }
+            function renderLog() {
+                var m = matcher();
+                var noHb = $('smfNoHb').checked;
+                var out = [];
+                for (var i = 0; i < S.lines.length; i++) {
+                    var l = S.lines[i].Line;
+                    if (noHb && / hb: /.test(l)) continue;
+                    if (m && !m(l)) continue;
+                    var cls = / srv: /.test(l) ? 'smf-srv' : /ERROR|EXC |error:/.test(l) ? 'smf-err' : /WARN/.test(l) ? 'smf-warn' : '';
+                    out.push(cls ? '<span class="' + cls + '">' + esc(l) + '</span>' : esc(l));
+                }
+                var el = $('smfLog');
+                el.innerHTML = out.slice(-1500).join('\n') || '<span class="smf-dim">(no lines)</span>';
+                if ($('smfFollow').checked) el.scrollTop = el.scrollHeight;
+            }
+            function apiHelp() {
+                var b = base(), id = S.device || '<deviceId>';
+                $('smfApi').textContent =
+                    '# TVs + last state\ncurl -s "' + b + '/SamsungMapleFin/Remote?ApiKey=$KEY"\n\n' +
+                    '# one TV (state + recent commands; marks it watched = fast sync + screen snapshots for 60 s)\ncurl -s "' + b + '/SamsungMapleFin/Remote/' + id + '?ApiKey=$KEY"\n\n' +
+                    '# the screen: #app innerHTML (render it with ' + b + '/SamsungMapleFin/App/app.css)\ncurl -s "' + b + '/SamsungMapleFin/Remote/' + id + '/Mirror?ApiKey=$KEY"\n\n' +
+                    '# a key, and wait up to 10 s for the result\ncurl -s -X POST -H "Content-Type: application/json" -d \'{"cmd":"key","text":"enter"}\' "' + b + '/SamsungMapleFin/Remote/' + id + '/Commands?wait=10&ApiKey=$KEY"\n\n' +
+                    '# other commands: {"cmd":"navigate","text":"details:<itemId>"} {"cmd":"playitem","text":"<itemId>","start":474} {"cmd":"seek","sec":474}\n' +
+                    '#   {"cmd":"flags","text":"seekMode=resume"} {"cmd":"state"} {"cmd":"eval","code":"1+1"} {"cmd":"restart"}\n\n' +
+                    '# serve an app build to the TVs (then {"cmd":"restart"}); DELETE = back to the plugin\'s app\ncurl -s -X POST --data-binary @SamsungMapleFin.zip "' + b + '/SamsungMapleFin/Remote/App?ApiKey=$KEY"\n\n' +
+                    '# log (TV lines + srv: lines of the server)\ncurl -s "' + b + '/SamsungMapleFin/Logs/' + id + '/text?boot=last&ApiKey=$KEY"';
+            }
+
+            // ---------- input ----------
+            var keysEl = $('smfKeys');
+            keysEl.innerHTML = KEYS.map(function (k) {
+                var c = k[0] === 'red' || k[0] === 'green' || k[0] === 'yellow' || k[0] === 'blue' ? ' smf-k-' + k[0] : '';
+                return '<button is="emby-button" type="button" class="raised' + c + '" data-k="' + k[0] + '"><span>' + k[1] + '</span></button>';
+            }).join('') + [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(function (n) {
+                return '<button is="emby-button" type="button" class="raised" data-k="' + n + '"><span>' + n + '</span></button>';
+            }).join('');
+            keysEl.addEventListener('click', function (e) {
+                var b = e.target.closest('button');
+                if (b) key(b.getAttribute('data-k'));
+            });
+            $('smfWrap').addEventListener('keydown', function (e) {
+                var k = KEYMAP[e.key] || (/^[0-9]$/.test(e.key) ? e.key : null);
+                if (!k || e.ctrlKey || e.metaKey || e.altKey) return;
+                e.preventDefault();
+                key(k);
+            });
+            $('smfWrap').addEventListener('focus', function () { $('smfHint').textContent = ''; });
+            $('smfWrap').addEventListener('blur', function () { $('smfHint').textContent = 'click the picture to control the TV with the keyboard'; });
+            $('smfDevice').addEventListener('change', function () { select(this.value); apiHelp(); poll(); });
+            $('smfFilter').addEventListener('input', renderLog);
+            $('smfNoHb').addEventListener('change', renderLog);
+            page.querySelectorAll('input[name=smfSeekMode]').forEach(function (r) {
+                r.addEventListener('change', function () {
+                    S.seekModeTouched = true;
+                    send('flags', { text: 'seekMode=' + this.value }, 10).then(function () { S.seekModeTouched = false; });
+                });
+            });
+            $('smfSeek').addEventListener('click', function () { send('seek', { sec: Number($('smfSeekSec').value) || 0 }, 10); });
+            $('smfPlay').addEventListener('click', function () { send('playitem', { text: $('smfItem').value.trim(), start: Number($('smfStart').value) || 0 }, 10); });
+            $('smfSend').addEventListener('click', function () { send($('smfCmd').value.trim(), { text: $('smfText').value }, 15); });
+            $('smfEval').addEventListener('click', function () { send('eval', { code: $('smfCode').value }, 15); });
+            $('smfRestart').addEventListener('click', function () {
+                if (confirm('Restart the app on the TV? (it loads the newest build the server offers)')) send('restart', {}, 10);
+            });
+            $('smfUpload').addEventListener('click', function () {
+                var f = $('smfZip').files[0];
+                if (!f) return;
+                api('POST', 'Remote/App', f, true).then(function () {
+                    return loadDevices();
+                }).then(function () {
+                    if (S.device && confirm('Uploaded. Restart the app on the TV now?')) send('restart', {}, 10);
+                }, function (e) { Dashboard.alert(String(e.message || e)); });
+            });
+            $('smfUnupload').addEventListener('click', function () {
+                api('DELETE', 'Remote/App').then(loadDevices).then(function () {
+                    if (S.device && confirm('Back to the plugin\'s app. Restart the app on the TV now?')) send('restart', {}, 10);
+                });
+            });
+            function setCfg(name, on) {
+                ApiClient.getPluginConfiguration(pluginId).then(function (c) {
+                    c[name] = on;
+                    return ApiClient.updatePluginConfiguration(pluginId, c);
+                }).then(function (r) { Dashboard.processPluginConfigurationUpdateResult(r); });
+            }
+            $('smfEnable').addEventListener('change', function () { setCfg('EnableRemote', this.checked); });
+            $('smfEnableEval').addEventListener('change', function () { setCfg('EnableRemoteEval', this.checked); });
+
+            page.addEventListener('pageshow', function () {
+                initScreen();
+                fit();
+                window.addEventListener('resize', fit);
+                loadDevices().then(poll).then(schedule, schedule);
+            });
+            page.addEventListener('pagehide', function () { clearTimeout(S.timer); window.removeEventListener('resize', fit); });
+        })();
+    </script>
+</div>
+</body>
+</html>

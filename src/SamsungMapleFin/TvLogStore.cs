@@ -47,6 +47,8 @@ public sealed partial class TvLogStore
     public const long MaxFileBytes = 4 * 1024 * 1024;
     public const int MaxLineLength = 2000;
 
+    private static readonly UTF8Encoding NoBom = new(false);
+
     private readonly object _lock = new();
     private readonly string _dir;
     private readonly Dictionary<string, Ring> _rings = new(StringComparer.Ordinal);
@@ -121,6 +123,35 @@ public sealed partial class TvLogStore
             }
 
             return n;
+        }
+    }
+
+    /// <summary>
+    /// A line written by the server about a TV (e.g. "srv: GET seg 79 ..."), added to that TV's log under
+    /// its current app start. Only for TVs that already sent logs; returns false otherwise.
+    /// </summary>
+    public bool AddServerLine(string deviceId, string line)
+    {
+        string id = SafeId(deviceId);
+        lock (_lock)
+        {
+            EnsureLoaded();
+            if (id.Length == 0 || !_rings.TryGetValue(id, out var ring))
+            {
+                return false;
+            }
+
+            var d = ring.Device;
+            if (line.Length > MaxLineLength)
+            {
+                line = line[..MaxLineLength] + "…";
+            }
+
+            var e = new TvLogEntry(++d.LastSeq, DateTime.UtcNow, d.Boot, line);
+            ring.Push(e);
+            d.Lines = ring.Count;
+            Append(id, Format(e) + "\n", d);
+            return true;
         }
     }
 
@@ -226,9 +257,9 @@ public sealed partial class TvLogStore
                 File.Move(path, path + ".1", overwrite: true);
             }
 
-            File.AppendAllText(path, text, Encoding.UTF8);
+            File.AppendAllText(path, text, NoBom);
             File.WriteAllText(MetaPath(id), string.Join('\n', d.DeviceName, d.AppVersion, d.UserName, d.RemoteAddress,
-                d.LastSeen.ToString("o", CultureInfo.InvariantCulture), d.Boot, d.LastSeq.ToString(CultureInfo.InvariantCulture)), Encoding.UTF8);
+                d.LastSeen.ToString("o", CultureInfo.InvariantCulture), d.Boot, d.LastSeq.ToString(CultureInfo.InvariantCulture)), NoBom);
         }
         catch (IOException)
         {

@@ -13,6 +13,15 @@ public class PluginConfiguration : BasePluginConfiguration
 {
     /// <summary>Accept log lines from the TV app (POST /SamsungMapleFin/Logs, feature 'tv-logs').</summary>
     public bool EnableTvLogs { get; set; } = true;
+
+    /// <summary>Remote control + state of the TV app for administrators (/SamsungMapleFin/Remote, feature 'tv-remote').</summary>
+    public bool EnableRemote { get; set; } = true;
+
+    /// <summary>
+    /// Administrators may run JavaScript in the TV app (remote command "eval"). Gives no more power than
+    /// the plugin already has (it serves the app code the TVs run), but can be turned off.
+    /// </summary>
+    public bool EnableRemoteEval { get; set; } = true;
 }
 
 /// <summary>SamsungMapleFin plugin entry point. Only adds routes under /SamsungMapleFin; touches nothing else.</summary>
@@ -25,6 +34,8 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
     {
         Instance = this;
         TvLogStore.Current = new TvLogStore(Path.Combine(DataFolderPath, "tvlogs"));
+        RemoteStore.Current = new RemoteStore();
+        AppBundle.OverrideDir = DataFolderPath;
     }
 
     public static Plugin? Instance { get; private set; }
@@ -35,7 +46,7 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
 
     public override string Description => "Legacy Samsung TV (2010) HLS compatibility for the SamsungMapleFin client";
 
-    /// <summary>The plugin page: TV logs (live) + settings.</summary>
+    /// <summary>The plugin pages: TV logs (live) + settings, TV view (the app screen, state, remote control).</summary>
     public IEnumerable<PluginPageInfo> GetPages()
     {
         return new[]
@@ -47,6 +58,14 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
                 EmbeddedResourcePath = GetType().Namespace + ".Web.tvlogs.html",
                 EnableInMainMenu = true,
                 MenuIcon = "tv",
+            },
+            new PluginPageInfo
+            {
+                Name = "SamsungMapleFinRemote",
+                DisplayName = "SamsungMapleFin TV view",
+                EmbeddedResourcePath = GetType().Namespace + ".Web.tvremote.html",
+                EnableInMainMenu = true,
+                MenuIcon = "settings_remote",
             },
         };
     }

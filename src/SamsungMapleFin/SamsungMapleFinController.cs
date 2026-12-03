@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Mime;
 using System.Text;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using MediaBrowser.Controller;
@@ -24,7 +25,7 @@ namespace SamsungMapleFin;
 [ApiController]
 [Route("SamsungMapleFin")]
 [Route("MapleFin")] // alias
-public class SamsungMapleFinController : ControllerBase
+public partial class SamsungMapleFinController : ControllerBase
 {
     private const string M3u8Type = "application/vnd.apple.mpegurl";
     private const string TsType = "video/mp2t";
@@ -57,7 +58,7 @@ public class SamsungMapleFinController : ControllerBase
     public ActionResult<object> Info()
     {
         var app = AppBundle.Current;
-        var features = new List<string> { "hls-v2-playlist", "hls-master-v2", "segment-head", "sps-constraint-fix", "start-sec", "trickplay-thumb", "frame-jpg" };
+        var features = new List<string> { "hls-v2-playlist", "hls-master-v2", "segment-head", "sps-constraint-fix", "start-sec", "trickplay-thumb", "frame-jpg", "slim-api" };
         if (app is not null)
         {
             features.Add("app");
@@ -68,11 +69,16 @@ public class SamsungMapleFinController : ControllerBase
             features.Add("tv-logs");
         }
 
+        if (Plugin.Instance?.Configuration.EnableRemote ?? false)
+        {
+            features.Add("tv-remote");
+        }
+
         return new
         {
             Name = "SamsungMapleFin",
             Version = typeof(Plugin).Assembly.GetName().Version?.ToString(),
-            AppVersion = app?.Version,
+            AppVersion = app?.ServedVersion,
             Features = features
         };
     }
@@ -148,6 +154,39 @@ public class SamsungMapleFinController : ControllerBase
         return File(data, type);
     }
 
+    /// <summary>
+    /// A Jellyfin API GET for the TV app, answered smaller (<see cref="JsonSlimmer"/>): /SamsungMapleFin/Api/Items/{id}?...
+    /// = /Items/{id}?... with the caller's own credentials (forwarded), so it can do nothing the caller
+    /// could not do directly. Non-JSON answers pass through unchanged.
+    /// </summary>
+    [HttpGet("Api/{**path}")]
+    [Authorize]
+    public async Task<IActionResult> Api([FromRoute] string path, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(path) || path.Contains("..", StringComparison.Ordinal) || path.StartsWith("SamsungMapleFin", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("MapleFin", StringComparison.OrdinalIgnoreCase))
+        {
+            return BadRequest();
+        }
+
+        using var client = CreateClient();
+        using var req = BuildRequest("/" + path);
+        using var resp = await client.SendAsync(req, ct).ConfigureAwait(false);
+        byte[] body = await resp.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
+        string type = resp.Content.Headers.ContentType?.ToString() ?? "application/octet-stream";
+        Response.Headers.CacheControl = "no-cache";
+        if (resp.IsSuccessStatusCode && type.Contains("json", StringComparison.OrdinalIgnoreCase))
+        {
+            string? slim = JsonSlimmer.Slim(Encoding.UTF8.GetString(body));
+            if (slim is not null)
+            {
+                return Content(slim, "application/json; charset=utf-8");
+            }
+        }
+
+        return new FileContentResult(body, type) { }.WithStatus((int)resp.StatusCode);
+    }
+
     /// <summary>Jellyfin main.m3u8 rewritten to HLS protocol v2.</summary>
     [HttpGet("Hls/{itemId}/main.m3u8")]
     [HttpHead("Hls/{itemId}/main.m3u8")]
@@ -168,22 +207,26 @@ public class SamsungMapleFinController : ControllerBase
     [Authorize]
     public async Task Segment([FromRoute] string itemId, [FromRoute] string playlistId, [FromRoute] string segmentId, CancellationToken ct)
     {
+        string? q = Request.Query["q"];
+        string? upstreamQuery = string.IsNullOrEmpty(q) ? null : PlaylistRewriter.UpstreamQuery(q, segmentId);
+        string tvId = QueryField(upstreamQuery ?? Request.QueryString.Value, "DeviceId");
         if (HttpMethods.IsHead(Request.Method))
         {
             // Answer without asking Jellyfin: a GET always follows, and touching the segment here would
             // make the TV wait for the transcode twice.
             Response.StatusCode = StatusCodes.Status200OK;
             Response.ContentType = TsType;
+            ServerLog(tvId, "HEAD seg " + segmentId + SegTime(upstreamQuery));
             return;
         }
 
+        var t0 = System.Diagnostics.Stopwatch.StartNew();
         string path = "/Videos/" + Uri.EscapeDataString(itemId) + "/hls1/" + Uri.EscapeDataString(playlistId)
             + "/" + Uri.EscapeDataString(segmentId) + ".ts";
-        string? q = Request.Query["q"];
-        string? upstreamQuery = string.IsNullOrEmpty(q) ? null : PlaylistRewriter.UpstreamQuery(q, segmentId);
         if (!string.IsNullOrEmpty(q) && upstreamQuery is null)
         {
             _logger.LogInformation("SamsungMapleFin: unknown segment key {Key} (server restarted?)", q);
+            ServerLog(tvId, "GET seg " + segmentId + " -> 410 (unknown key, server restarted?)");
             Response.StatusCode = StatusCodes.Status410Gone;
             return;
         }
@@ -191,11 +234,13 @@ public class SamsungMapleFinController : ControllerBase
         using var client = CreateClient();
         using var req = BuildRequest(path, upstreamQuery);
         using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        long firstMs = t0.ElapsedMilliseconds;
 
         Response.StatusCode = (int)resp.StatusCode;
         if (!resp.IsSuccessStatusCode)
         {
             _logger.LogInformation("SamsungMapleFin: upstream segment {Item}/{Pl}/{Seg} -> {Status}", itemId, playlistId, segmentId, (int)resp.StatusCode);
+            ServerLog(tvId, "GET seg " + segmentId + SegTime(upstreamQuery) + " -> " + (int)resp.StatusCode + " after " + firstMs + " ms");
             return;
         }
 
@@ -210,10 +255,22 @@ public class SamsungMapleFinController : ControllerBase
         await using var src = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
         var buf = new byte[64 * 1024];
         int n;
-        while ((n = await src.ReadAsync(buf, ct).ConfigureAwait(false)) > 0)
+        long bytes = 0;
+        try
         {
-            await WritePatched(patcher, buf, n, body, ct).ConfigureAwait(false);
+            while ((n = await src.ReadAsync(buf, ct).ConfigureAwait(false)) > 0)
+            {
+                bytes += n;
+                await WritePatched(patcher, buf, n, body, ct).ConfigureAwait(false);
+            }
         }
+        catch (OperationCanceledException)
+        {
+            ServerLog(tvId, "GET seg " + segmentId + SegTime(upstreamQuery) + " aborted by the TV after " + Kb(bytes) + ", " + t0.ElapsedMilliseconds + " ms");
+            throw;
+        }
+
+        ServerLog(tvId, "GET seg " + segmentId + SegTime(upstreamQuery) + " 200 " + Kb(bytes) + ", headers " + firstMs + " ms, done " + t0.ElapsedMilliseconds + " ms");
 
         byte[]? tail = null;
         patcher.Flush((b, o, c) => tail = b.AsSpan(o, c).ToArray());
@@ -256,6 +313,67 @@ public class SamsungMapleFinController : ControllerBase
         }
     }
 
+    /// <summary>"srv: ..." line in the TV's log (Dashboard -> SamsungMapleFin TV logs), in the TV's local time when known.</summary>
+    private static void ServerLog(string? deviceId, string msg)
+    {
+        var store = TvLogStore.Current;
+        if (store is null || string.IsNullOrEmpty(deviceId) || !(Plugin.Instance?.Configuration.EnableTvLogs ?? false))
+        {
+            return;
+        }
+
+        var now = DateTime.Now;
+        var tz = RemoteStore.Current?.Device(deviceId, false)?.State?["tz"];
+        if (tz is JsonValue v && v.TryGetValue<double>(out double offMin))
+        {
+            now = DateTime.UtcNow.AddMinutes(-offMin); // JS getTimezoneOffset(): UTC - local in minutes
+        }
+
+        store.AddServerLine(deviceId, now.ToString("HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture) + " srv: " + msg);
+    }
+
+    private static string Kb(long bytes) => bytes >= 1024 * 1024 ? (bytes / 1048576.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " MB" : (bytes / 1024) + " KB";
+
+    /// <summary>" @474.0s (6.0 s)" from Jellyfin's runtimeTicks / actualSegmentLengthTicks segment parameters.</summary>
+    private static string SegTime(string? query)
+    {
+        string rt = QueryField(query, "runtimeTicks");
+        string len = QueryField(query, "actualSegmentLengthTicks");
+        var ci = System.Globalization.CultureInfo.InvariantCulture;
+        if (!long.TryParse(rt, System.Globalization.NumberStyles.Integer, ci, out long r))
+        {
+            return string.Empty;
+        }
+
+        return " @" + (r / 1e7).ToString("0.0", ci) + "s" + (long.TryParse(len, System.Globalization.NumberStyles.Integer, ci, out long l) ? " (" + (l / 1e7).ToString("0.0", ci) + " s)" : string.Empty);
+    }
+
+    /// <summary>Value of a query parameter (case-insensitive name) in "?a=1&amp;b=2", "" when absent.</summary>
+    public static string QueryField(string? query, string name)
+    {
+        if (string.IsNullOrEmpty(query))
+        {
+            return string.Empty;
+        }
+
+        foreach (var part in query.TrimStart('?').Split('&'))
+        {
+            int eq = part.IndexOf('=', StringComparison.Ordinal);
+            if (eq > 0 && string.Equals(part[..eq], name, StringComparison.OrdinalIgnoreCase))
+            {
+                return Uri.UnescapeDataString(part[(eq + 1)..]);
+            }
+        }
+
+        return string.Empty;
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"#EXT-X-MEDIA-SEQUENCE:(\d+)")]
+    private static partial System.Text.RegularExpressions.Regex MediaSeqRegex();
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"#EXT-X-SMF-START:([0-9.]+)")]
+    private static partial System.Text.RegularExpressions.Regex SmfStartRegex();
+
     /// <summary>SmfStartSec query (resume point for main.m3u8), 0 when absent.</summary>
     private double StartSec()
     {
@@ -266,21 +384,43 @@ public class SamsungMapleFinController : ControllerBase
     private async Task<IActionResult> Playlist(string itemId, string name, bool master, CancellationToken ct)
     {
         string path = "/Videos/" + Uri.EscapeDataString(itemId) + "/" + name;
+        string tvId = Request.Query["DeviceId"].ToString();
+        string what = Request.Method + " " + name + (StartSec() > 0 ? " SmfStartSec=" + Request.Query["SmfStartSec"] : string.Empty)
+            + (Request.Query["SmfInfo"].ToString() == "1" ? " SmfInfo" : string.Empty);
+        var t0 = System.Diagnostics.Stopwatch.StartNew();
         using var client = CreateClient();
         using var req = BuildRequest(path);
         using var resp = await client.SendAsync(req, ct).ConfigureAwait(false);
         if (!resp.IsSuccessStatusCode)
         {
             _logger.LogInformation("SamsungMapleFin: upstream {Name} for {Item} -> {Status}", name, itemId, (int)resp.StatusCode);
+            ServerLog(tvId, what + " -> " + (int)resp.StatusCode + " after " + t0.ElapsedMilliseconds + " ms");
             return StatusCode((int)resp.StatusCode);
         }
 
         string text = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        long upstreamMs = t0.ElapsedMilliseconds;
         string publicBase = PublicBase();
         string rewritten = master
             ? PlaylistRewriter.RewriteMaster(text, itemId, publicBase)
             : PlaylistRewriter.RewriteMedia(text, req.RequestUri!, UpstreamBase(), publicBase, StartSec(), Request.Query["SmfInfo"].ToString() == "1");
         byte[] bytes = Encoding.UTF8.GetBytes(rewritten);
+        if (!master)
+        {
+            int segs = 0;
+            foreach (var l in rewritten.Split('\n'))
+            {
+                if (l.Length > 0 && l[0] != '#')
+                {
+                    segs++;
+                }
+            }
+
+            var seq = MediaSeqRegex().Match(rewritten);
+            var st = SmfStartRegex().Match(rewritten);
+            ServerLog(tvId, what + " -> " + segs + " segments" + (seq.Success ? ", first #" + seq.Groups[1].Value : string.Empty)
+                + (st.Success ? ", starts at " + st.Groups[1].Value + " s" : string.Empty) + ", upstream " + upstreamMs + " ms");
+        }
 
         Response.Headers.CacheControl = "no-cache";
         if (HttpMethods.IsHead(Request.Method))
@@ -442,4 +582,29 @@ public class SamsungMapleFinController : ControllerBase
 
     /// <summary>Base URL as the client sees this server (scheme://host[:port]/basepath).</summary>
     private string PublicBase() => Request.Scheme + "://" + Request.Host.Value + Request.PathBase.Value;
+}
+
+internal static class ResultExtensions
+{
+    /// <summary>A file result that keeps the upstream status code.</summary>
+    public static IActionResult WithStatus(this FileContentResult r, int status) => status == StatusCodes.Status200OK ? r : new StatusCodeResultWithBody(r, status);
+
+    private sealed class StatusCodeResultWithBody : IActionResult
+    {
+        private readonly FileContentResult _inner;
+        private readonly int _status;
+
+        public StatusCodeResultWithBody(FileContentResult inner, int status)
+        {
+            _inner = inner;
+            _status = status;
+        }
+
+        public async Task ExecuteResultAsync(ActionContext context)
+        {
+            context.HttpContext.Response.StatusCode = _status;
+            context.HttpContext.Response.ContentType = _inner.ContentType;
+            await context.HttpContext.Response.Body.WriteAsync(_inner.FileContents).ConfigureAwait(false);
+        }
+    }
 }

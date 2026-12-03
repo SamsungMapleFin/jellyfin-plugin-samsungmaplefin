@@ -148,7 +148,7 @@ the TV app (no user data), so they need no authentication. They are also availab
 
 | Route | What it does |
 |---|---|
-| `/SamsungMapleFin/Info` | Anonymous. `{"Name":"SamsungMapleFin","Version":"…","Features":["hls-v2-playlist","hls-master-v2","segment-head","sps-constraint-fix","start-sec","trickplay-thumb","frame-jpg","tv-logs"]}`, used by clients to detect the plugin |
+| `/SamsungMapleFin/Info` | Anonymous. `{"Name":"SamsungMapleFin","Version":"…","Features":["hls-v2-playlist","hls-master-v2","segment-head","sps-constraint-fix","start-sec","trickplay-thumb","frame-jpg","app","tv-logs","tv-remote"]}`, used by clients to detect the plugin |
 | `/SamsungMapleFin/Hls/{itemId}/main.m3u8?<query>` | `/Videos/{itemId}/main.m3u8?<query>` rewritten to HLS v2; segment URIs point to the plugin's `seg/` route. Extra parameters: `SmfStartSec=<seconds>` starts the playlist at the segment that contains this position; `SmfInfo=1` returns only `#EXT-X-SMF-START:<s>` plus the first segment URI (for the client's own warm-up, never for the TV player) |
 | `/SamsungMapleFin/Hls/{itemId}/master.m3u8?<query>` | `/Videos/{itemId}/master.m3u8` reduced to `PROGRAM-ID` / `BANDWIDTH` variants that point to the plugin's `main.m3u8`; trickplay / `IMAGE` entries dropped |
 | `/SamsungMapleFin/Hls/{itemId}/seg/{playlistId}/{segmentId}.ts?<query>` | `/Videos/{itemId}/hls1/{playlistId}/{segmentId}.ts`, streamed with `Content-Length` and the SPS fix; `HEAD` is answered without starting a transcode |
@@ -182,6 +182,38 @@ restart. Turning off "Accept logs from TVs" removes `tv-logs` from `Info` and th
 KEY=<admin API key>   # Dashboard -> API Keys
 curl -s "http://<jellyfin>:8096/SamsungMapleFin/Logs?ApiKey=$KEY"                          # which TVs
 curl -s "http://<jellyfin>:8096/SamsungMapleFin/Logs/<deviceId>/text?boot=last&ApiKey=$KEY"  # last app start
+```
+
+### TV view and remote control (`tv-remote`)
+
+Administrators open **Dashboard → SamsungMapleFin TV view**: the app as the TV shows it right now (its own
+page rebuilt from the TV's DOM with the app's `app.css` and pictures; the video plane is a server frame at
+the playback position), keyboard and on-screen remote keys, the seek-method switch, the TV + server log,
+commands (also JavaScript), the TV's state as JSON, and uploading an app build. The app (0.5.38+) keeps one
+long-poll sync open (`POST /SamsungMapleFin/Remote/Sync`, ~1 request per 25 s idle, ~1 per s while an
+admin watches); commands arrive at once. A command the TV does not fetch within 15 s expires.
+
+| Route | What it does |
+|---|---|
+| `POST /SamsungMapleFin/Remote/Sync?deviceId=&device=&appVersion=` | The TV: `{"state":{…},"results":[{"id","result"}],"mirror":"<html>"}`; answers `{"Commands":[…],"SyncMs","Mirror","Eval"}` |
+| `GET /SamsungMapleFin/Remote` | Admin. TVs with their last state, the settings and the app build served |
+| `GET /SamsungMapleFin/Remote/{deviceId}` | Admin. State + recent commands; marks the TV watched for 60 s (fast sync + page snapshots) |
+| `GET /SamsungMapleFin/Remote/{deviceId}/Mirror?after=<seq>` | Admin. The newest page snapshot (`#app` HTML) newer than `seq`, else 204 |
+| `POST /SamsungMapleFin/Remote/{deviceId}/Commands?wait=<s>` | Admin. `{"cmd":"key","text":"enter"}`; with `wait` the answer carries the TV's result |
+| `GET /SamsungMapleFin/Remote/{deviceId}/Commands/{id}?wait=<s>` | Admin. One command and its result |
+| `POST` / `GET` / `DELETE /SamsungMapleFin/Remote/App` | Admin. Serve an uploaded release widget zip instead of the embedded app (as `<version>.<n>`, a new number per upload), status, back to the embedded one |
+
+Commands: `key` (`up down left right enter back play pause stop ff rw info tools red green yellow blue 0-9`),
+`navigate` (`home`, `details:<itemId>`, `library:<viewId>`, `search`, `back`), `playitem` (`text`=item id,
+`start`=s), `seek` (`sec`), `pause` `resume` `stop`, `flags` (`seekMode=jump|trim|resume`, other app
+flags; persisted), `state`, `osd` (toast), `eval` (`code`, JavaScript in the app; setting "Allow running
+JavaScript on the TVs"), `restart` (reload the app: the TV loads the newest build offered).
+Server lines `srv: …` (every playlist and segment the TV fetches, with timings) go into the TV's log.
+
+```sh
+curl -s -X POST -H 'Content-Type: application/json' -d '{"cmd":"seek","sec":600}' \
+  "http://<jellyfin>:8096/SamsungMapleFin/Remote/<deviceId>/Commands?wait=10&ApiKey=$KEY"
+curl -s -X POST --data-binary @SamsungMapleFin_0.5.38_Europe.zip "http://<jellyfin>:8096/SamsungMapleFin/Remote/App?ApiKey=$KEY"
 ```
 
 ### Client usage

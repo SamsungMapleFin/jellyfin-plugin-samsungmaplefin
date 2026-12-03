@@ -140,4 +140,81 @@ if (args.Length > 2)
     Check(TvLogsController.AuthField(h, "DeviceId") == "abc" && TvLogsController.AuthField(h, "Device") == "Samsung TV" && TvLogsController.AuthField(h, "Nope") == "", "logs: authorization header fields");
 }
 
+// server lines in a TV's log, no BOM in the files
+{
+    var dir = Path.Combine(Path.GetTempPath(), "smf-tvlogs-" + Guid.NewGuid().ToString("N"));
+    var st = new TvLogStore(dir);
+    Check(!st.AddServerLine("tv1", "12:00:00.000 srv: GET seg 1"), "logs: server line ignored for an unknown TV");
+    st.Add(new TvLogDevice { DeviceId = "tv1", AppVersion = "0.5.38" }, "b1", new[] { "12:00:00 play: x" });
+    Check(st.AddServerLine("tv1", "12:00:01.000 srv: GET seg 1") && st.Read("tv1", 0, 0).Last().Line.Contains("srv: GET seg 1") && st.Device("tv1")!.AppVersion == "0.5.38",
+        "logs: server line appended, device info kept");
+    var raw = File.ReadAllBytes(Path.Combine(dir, "tv1.log"));
+    Check(raw.Length > 3 && raw[0] == (byte)'2', "logs: file without BOM");
+    Directory.Delete(dir, true);
+    Check(SamsungMapleFinController.QueryField("?a=1&DeviceId=EX%20C&runtimeTicks=5", "deviceid") == "EX C" && SamsungMapleFinController.QueryField(null, "x") == "", "srv: query field");
+}
+
+// remote: sync, command queue, results, watched -> fast sync + snapshots
+{
+    var now = new DateTime(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc);
+    var rs = new RemoteStore { Clock = () => now };
+    var info = new RemoteDevice { DeviceId = "tv1", DeviceName = "Samsung", AppVersion = "0.5.38" };
+    Check(rs.Enqueue("tv1", new RemoteCommand { Cmd = "key" }) is null, "remote: no queue before the first sync");
+    rs.Sync(info, System.Text.Json.Nodes.JsonNode.Parse("{\"screen\":\"home\"}") as System.Text.Json.Nodes.JsonObject, Array.Empty<(long, string)>(), null);
+    var a0 = rs.Take("tv1");
+    Check(a0.Commands.Count == 0 && !a0.Mirror && a0.SyncMs == RemoteStore.IdleSyncMs, "remote: idle sync, nothing queued");
+    var d = rs.Device("tv1", true);
+    Check(d is not null && d.State!["screen"]!.ToString() == "home" && rs.Watched("tv1"), "remote: state stored, admin read marks watched");
+    var c1 = rs.Enqueue("tv1", new RemoteCommand { Cmd = "key", Text = "enter" })!;
+    var c2 = rs.Enqueue("tv1", new RemoteCommand { Cmd = "eval", Code = "1+1" })!;
+    var a1 = rs.Take("tv1");
+    Check(a1.Commands.Count == 2 && a1.Commands[0].Id == c1.Id && a1.Mirror && a1.SyncMs == RemoteStore.WatchedSyncMs && rs.Take("tv1").Commands.Count == 0, "remote: commands delivered once, in order");
+    rs.Sync(info, null, new[] { (c1.Id, "true"), (c2.Id, "2") }, "<div>x</div>");
+    Check(rs.Command("tv1", c2.Id)!.Result == "2" && rs.Command("tv1", c1.Id)!.Done is not null, "remote: results stored");
+    var m = rs.Mirror("tv1", 0);
+    Check(m is not null && m.Value.Html == "<div>x</div>" && rs.Mirror("tv1", m.Value.Seq) is null, "remote: snapshot, nothing newer after its seq");
+    Check(rs.Device("tv1", false)!.State!["screen"]!.ToString() == "home", "remote: sync without state keeps the last one");
+    now = now.AddSeconds(RemoteStore.WatchSeconds + 1);
+    Check(!rs.Watched("tv1") && !rs.Take("tv1").Mirror, "remote: watch expires");
+    var w = rs.WaitForCommand("tv1", TimeSpan.FromSeconds(5), default);
+    rs.Enqueue("tv1", new RemoteCommand { Cmd = "hb" });
+    Check(w.Wait(2000), "remote: a waiting sync wakes on a command");
+    rs.Take("tv1");
+    var old = rs.Enqueue("tv1", new RemoteCommand { Cmd = "key", Text = "up" })!;
+    now = now.AddSeconds(20);
+    Check(rs.Take("tv1").Commands.Count == 0 && rs.Command("tv1", old.Id)!.Result!.StartsWith("expired"), "remote: a command the TV did not fetch in time expires");
+    for (int i = 0; i < RemoteStore.MaxQueue + 5; i++) rs.Enqueue("tv1", new RemoteCommand { Cmd = "hb" });
+    Check(rs.Take("tv1").Commands.Count == RemoteStore.MaxQueue, "remote: queue bounded");
+}
+
+// uploaded app build: served as <version>.<n>, persisted, dropped when the plugin's own app caught up
+{
+    var dir = Path.Combine(Path.GetTempPath(), "smf-app-" + Guid.NewGuid().ToString("N"));
+    AppBundle.OverrideDir = dir;
+    byte[] Zip(string ver)
+    {
+        var ms = new MemoryStream();
+        using (var z = new System.IO.Compression.ZipArchive(ms, System.IO.Compression.ZipArchiveMode.Create, true))
+        {
+            using (var w = new StreamWriter(z.CreateEntry("app.js").Open())) w.Write("var SamsungMapleFin={};");
+            using (var w = new StreamWriter(z.CreateEntry("manifest.json").Open())) w.Write("{\"name\":\"SamsungMapleFin\",\"version\":\"" + ver + "\",\"minShell\":1,\"files\":{}}");
+        }
+
+        return ms.ToArray();
+    }
+
+    var b1 = AppBundle.SetOverride(Zip("99.0.1"));
+    var b2 = AppBundle.SetOverride(Zip("99.0.1"));
+    Check(AppBundle.Newer(b2.ServedVersion, b1.ServedVersion) && b1.ServedVersion.StartsWith("99.0.1.") && AppBundle.Current == b2, "app override: every upload a new, higher served version: " + b1.ServedVersion + " " + b2.ServedVersion);
+    Check(b2.ManifestJson("http://x/").Contains("\"version\": \"" + b2.ServedVersion + "\""), "app override: manifest announces the served version");
+    Check(AppBundle.Newer("0.5.38.2", "0.5.38") && !AppBundle.Newer("0.5.38", "0.5.38.0") && AppBundle.Newer("0.5.10", "0.5.9"), "app override: version compare like the shell");
+    bool threw = false;
+    try { AppBundle.SetOverride(new byte[] { 1, 2, 3 }); } catch (Exception) { threw = true; }
+    Check(threw && AppBundle.Current == b2, "app override: a broken zip is refused");
+    AppBundle.ClearOverride();
+    Check(AppBundle.Override is null && !File.Exists(Path.Combine(dir, "app-override.zip")), "app override: cleared");
+    AppBundle.OverrideDir = null;
+    Directory.Delete(dir, true);
+}
+
 return fail;
