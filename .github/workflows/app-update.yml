@@ -34,7 +34,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GITHUB_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: main   # also when started by a push to app-release
           fetch-depth: 0
@@ -52,7 +52,7 @@ jobs:
             echo "::notice::the plugin already ships app $PINNED"
           fi
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         if: steps.app.outputs.latest != ''
         with:
           dotnet-version: '10.0.x'
