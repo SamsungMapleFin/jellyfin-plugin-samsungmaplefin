@@ -214,44 +214,77 @@ if (args.Length > 2)
     AppBundle.ClearOverride();
     Check(AppBundle.Override is null && !File.Exists(Path.Combine(dir, "app-override.zip")), "app override: cleared");
 
-    // ---- automatic app download (AppUpdater): app.json + zip from a fake release, ECDSA P-256 signature
-    using var key = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
-    var keys = new[] { Convert.ToBase64String(key.ExportSubjectPublicKeyInfo()) };
-    string Sign(byte[] d) => Convert.ToBase64String(key.SignData(d, System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.DSASignatureFormat.Rfc3279DerSequence));
+    // ---- automatic app download (AppUpdater): app.json + zip from a fake release, ECDSA P-384 + ML-DSA-65
+    using var ec = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP384);
+    using var ec256 = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+    bool pq = AppUpdater.PqSupported;
+    Console.WriteLine("     ML-DSA on this machine: " + pq + (pq ? string.Empty : " (ML-DSA checks skipped: needs OpenSSL 3.5+)"));
+    using var ml = pq ? System.Security.Cryptography.MLDsa.GenerateKey(System.Security.Cryptography.MLDsaAlgorithm.MLDsa65) : null;
+    using var ml2 = pq ? System.Security.Cryptography.MLDsa.GenerateKey(System.Security.Cryptography.MLDsaAlgorithm.MLDsa65) : null;
+    var keys = new AppUpdater.Keys(new[] { Convert.ToBase64String(ec.ExportSubjectPublicKeyInfo()), Convert.ToBase64String(ec256.ExportSubjectPublicKeyInfo()) },
+        ml is null ? Array.Empty<string>() : new[] { Convert.ToBase64String(ml.ExportMLDsaPublicKey()) });
+    string Ec(byte[] d) => Convert.ToBase64String(ec.SignData(d, System.Security.Cryptography.HashAlgorithmName.SHA384, System.Security.Cryptography.DSASignatureFormat.Rfc3279DerSequence));
+    string Ec256(byte[] d) => Convert.ToBase64String(ec256.SignData(d, System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.DSASignatureFormat.Rfc3279DerSequence));
+    string Ml(byte[] d) => ml is null ? string.Empty : Convert.ToBase64String(ml.SignData(d));
+    string Ml2(byte[] d) => ml2 is null ? string.Empty : Convert.ToBase64String(ml2.SignData(d));
     string Sha(byte[] d) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(d)).ToLowerInvariant();
-    string Run(string ver, byte[] zip, string sig, string minPlugin = "", string url = "https://example.test/releases/latest/download/app.json")
+    string Run(string ver, byte[] zip, string ecSig, string mlSig, string minPlugin = "", string url = "https://example.test/releases/latest/download/app.json", bool requirePq = false, bool? pqAvail = null)
     {
+        var sigs = new System.Text.Json.Nodes.JsonObject();
+        if (ecSig.Length > 0) sigs["ecdsa-p384-sha384"] = ecSig;
+        if (mlSig.Length > 0) sigs["ml-dsa-65"] = mlSig;
+        var meta = new System.Text.Json.Nodes.JsonObject { ["name"] = "SamsungMapleFin", ["version"] = ver, ["zip"] = "App_" + ver + ".zip", ["size"] = zip.Length, ["sha256"] = Sha(zip), ["signatures"] = sigs };
+        if (minPlugin.Length > 0) meta["minPlugin"] = minPlugin;
         var files = new System.Collections.Generic.Dictionary<string, byte[]>
         {
-            ["/releases/download/v" + ver + "/app.json"] = System.Text.Encoding.UTF8.GetBytes("{\"name\":\"SamsungMapleFin\",\"version\":\"" + ver + "\",\"zip\":\"App_" + ver + ".zip\",\"size\":" + zip.Length
-                + ",\"sha256\":\"" + Sha(zip) + "\",\"sig\":\"" + sig + "\"" + (minPlugin.Length > 0 ? ",\"minPlugin\":\"" + minPlugin + "\"" : "") + "}"),
+            ["/releases/download/v" + ver + "/app.json"] = System.Text.Encoding.UTF8.GetBytes(meta.ToJsonString()),
             ["/releases/download/v" + ver + "/App_" + ver + ".zip"] = zip,
         };
         using var http = new System.Net.Http.HttpClient(new FakeRelease(files, "/releases/download/v" + ver + "/app.json"));
-        return AppUpdater.CheckAsync(http, url, null, System.Threading.CancellationToken.None, keys, "1.0.0").GetAwaiter().GetResult();
+        return AppUpdater.CheckAsync(http, url, null, System.Threading.CancellationToken.None, keys, "1.0.0", requirePq, pqAvail).GetAwaiter().GetResult();
     }
 
+    string Ver() => AppBundle.Override?.Version ?? "none";
     var z3 = Zip("99.0.3");
-    string r1 = Run("99.0.3", z3, Sign(z3));
-    Check(r1.StartsWith("installed 99.0.3") && AppBundle.Override?.Version == "99.0.3" && AppBundle.OverrideSource == "download", "app download: a signed newer release is installed: " + r1);
-    string r2 = Run("99.0.3", z3, Sign(z3));
+    string r1 = Run("99.0.3", z3, Ec(z3), Ml(z3));
+    Check(r1.StartsWith("installed 99.0.3") && Ver() == "99.0.3" && AppBundle.OverrideSource == "download"
+        && r1.Contains(pq ? "ECDSA P-384 + ML-DSA-65" : "ECDSA P-384 only"), "app download: a signed newer release is installed: " + r1);
+    string r2 = Run("99.0.3", z3, Ec(z3), Ml(z3));
     Check(r2.StartsWith("up to date"), "app download: the same release again is up to date: " + r2);
     var z4 = Zip("99.0.4");
-    string r3 = Run("99.0.4", z4, Sign(z3));
-    Check(r3.StartsWith("error:") && AppBundle.Override?.Version == "99.0.3", "app download: a wrong signature is refused: " + r3);
-    string r4 = Run("99.0.4", z4, string.Empty);
-    Check(r4.StartsWith("error:") && AppBundle.Override?.Version == "99.0.3", "app download: an unsigned release is refused: " + r4);
-    string r5 = Run("99.0.4", z4, Sign(z4), "2.0.0");
-    Check(r5.Contains("needs plugin 2.0.0") && AppBundle.Override?.Version == "99.0.3", "app download: minPlugin above this plugin skips the release: " + r5);
+    string r3 = Run("99.0.4", z4, Ec(z3), Ml(z4));
+    Check(r3.StartsWith("error:") && r3.Contains("ECDSA") && Ver() == "99.0.3", "app download: a wrong ECDSA signature is refused: " + r3);
+    string r4 = Run("99.0.4", z4, string.Empty, Ml(z4));
+    Check(r4.StartsWith("error:") && Ver() == "99.0.3", "app download: without the ECDSA signature refused: " + r4);
+    string r4b = Run("99.0.4", z4, Ec256(z4), Ml(z4));
+    Check(r4b.StartsWith("error:") && Ver() == "99.0.3", "app download: a P-256 signature does not count (P-384 only): " + r4b);
+    string r4c = Run("99.0.4", z4, Ec(z4), string.Empty, requirePq: true, pqAvail: false);
+    Check(r4c.StartsWith("error:") && r4c.Contains("post-quantum") && Ver() == "99.0.3", "app download: required ML-DSA on a server without it refuses: " + r4c);
+    if (pq)
+    {
+        string r5a = Run("99.0.4", z4, Ec(z4), Ml(z3));
+        Check(r5a.StartsWith("error:") && r5a.Contains("ML-DSA") && Ver() == "99.0.3", "app download: a wrong ML-DSA signature is refused: " + r5a);
+        string r5b = Run("99.0.4", z4, Ec(z4), string.Empty);
+        Check(r5b.StartsWith("error:") && r5b.Contains("ML-DSA") && Ver() == "99.0.3", "app download: without the ML-DSA signature refused where ML-DSA works: " + r5b);
+        string r5c = Run("99.0.4", z4, Ec(z4), Ml2(z4));
+        Check(r5c.StartsWith("error:") && Ver() == "99.0.3", "app download: ML-DSA by an untrusted key is refused: " + r5c);
+    }
+
+    string r5 = Run("99.0.4", z4, Ec(z4), Ml(z4), "2.0.0");
+    Check(r5.Contains("needs plugin 2.0.0") && Ver() == "99.0.3", "app download: minPlugin above this plugin skips the release: " + r5);
     var z5 = Zip("99.0.6");
-    string r6 = Run("99.0.5", z5, Sign(z5));
-    Check(r6.StartsWith("error:") && AppBundle.Override?.Version == "99.0.3", "app download: zip version must match app.json: " + r6);
-    string r7 = Run("99.0.4", z4, Sign(z4), "", "http://example.test/releases/latest/download/app.json");
+    string r6 = Run("99.0.5", z5, Ec(z5), Ml(z5));
+    Check(r6.StartsWith("error:") && Ver() == "99.0.3", "app download: zip version must match app.json: " + r6);
+    string r7 = Run("99.0.4", z4, Ec(z4), Ml(z4), "", "http://example.test/releases/latest/download/app.json");
     Check(r7.StartsWith("error:"), "app download: plain http is refused: " + r7);
-    string r8 = Run("99.0.4", z4, Sign(z4), "1.0.0");
-    Check(r8.StartsWith("installed 99.0.4") && AppBundle.Current?.Version == "99.0.4", "app download: next release installed: " + r8);
-    string r9 = Run("99.0.2", Zip("99.0.2"), Sign(Zip("99.0.2")));
-    Check(r9.StartsWith("up to date") && AppBundle.Current?.Version == "99.0.4", "app download: never a downgrade: " + r9);
+    string r7b = Run("99.0.4", z4, Ec(z4), string.Empty, pqAvail: false);
+    Check(r7b.StartsWith("installed 99.0.4") && r7b.Contains("ECDSA P-384 only") && Ver() == "99.0.4", "app download: a server without ML-DSA relies on ECDSA P-384: " + r7b);
+    var z8 = Zip("99.0.8");
+    string r8 = Run("99.0.8", z8, Ec(z8), Ml(z8), "1.0.0");
+    Check(r8.StartsWith("installed 99.0.8") && AppBundle.Current?.Version == "99.0.8", "app download: next release installed: " + r8);
+    var z2 = Zip("99.0.2");
+    string r9 = Run("99.0.2", z2, Ec(z2), Ml(z2));
+    Check(r9.StartsWith("up to date") && AppBundle.Current?.Version == "99.0.8", "app download: never a downgrade: " + r9);
     AppBundle.ClearOverride();
     AppBundle.OverrideDir = null;
     Directory.Delete(dir, true);

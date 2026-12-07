@@ -319,7 +319,8 @@ public partial class RemoteController : ControllerBase
     {
         using var http = httpClientFactory.CreateClient();
         http.Timeout = TimeSpan.FromMinutes(2);
-        await AppUpdater.CheckAsync(http, Plugin.Instance?.Configuration.AppUpdateUrl, null, ct).ConfigureAwait(false);
+        var cfg = Plugin.Instance?.Configuration;
+        await AppUpdater.CheckAsync(http, cfg?.AppUpdateUrl, null, ct, requirePq: cfg?.RequirePqSignature ?? false).ConfigureAwait(false);
         return AppStatus();
     }
 
@@ -334,6 +335,9 @@ public partial class RemoteController : ControllerBase
         Latest = AppUpdater.Latest,
         LastCheck = AppUpdater.LastCheck,
         LastResult = AppUpdater.LastResult,
+        Verified = AppBundle.OverrideSource == "download" ? AppUpdater.LastVerified : null,
+        PqSupported = AppUpdater.PqSupported,
+        RequirePq = Plugin.Instance?.Configuration.RequirePqSignature ?? false,
     };
 
     private string AuthHeader()

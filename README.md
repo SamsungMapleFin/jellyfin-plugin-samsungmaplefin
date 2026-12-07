@@ -50,12 +50,17 @@ With the plugin the TV plays one continuous stream.
   restart**: the scheduled task *Update the SamsungMapleFin TV app* (Dashboard → Scheduled Tasks, category
   SamsungMapleFin; at server start and every 6 hours) reads `app.json` of the newest
   [app release](https://github.com/SamsungMapleFin/samsung-maplefin/releases/latest) and downloads its widget zip.
-  The zip is used only when its **ECDSA P-256 signature** verifies with a public key built into the plugin
-  (`AppUpdater.TrustedKeys`; the private key is a secret of the app repository's CI), its SHA-256 and version
+  The zip carries **two signatures on different mathematics**, so a forger has to break both: **ECDSA P-384**
+  (always required) and the post-quantum **ML-DSA-65** (FIPS 204; required wherever the server can check it:
+  .NET 10 with OpenSSL 3.5+, e.g. the official Docker image on Debian 13; servers with older OpenSSL rely
+  on ECDSA P-384, or get no automatic updates with *Require the post-quantum signature*). The public keys
+  are built into the plugin (`AppUpdater.EcdsaKeys` / `MlDsaKeys`; the private keys are secrets of the app
+  repository's CI). The zip is used only when the signatures verify, its SHA-256 and version
   match `app.json` and it is newer than what the TVs get now (never a downgrade; an app may require a minimum
   plugin version with `minPlugin`). It is then served exactly like an administrator upload, until a newer
-  one arrives. On the plugin page: *Download new TV app versions automatically* (on by default), *Check now*,
-  *Use the plugin's own app*. Without internet access the server keeps serving the app built into the plugin.
+  one arrives. On the plugin page: *Download new TV app versions automatically* (on by default), *Require the
+  post-quantum signature* (off), *Check now*, *Use the plugin's own app*; the status shows which signatures
+  were checked. Without internet access the server keeps serving the app built into the plugin.
   The translations (weekly sync from jellyfin-web in the app repository) arrive the same way, as app releases.
 - **Server plugin.** Install it once from the repository URL. New versions appear in Jellyfin under
   Dashboard → Plugins (installed automatically if *auto-update* is enabled for the plugin). New plugin
@@ -79,7 +84,7 @@ configuration, so the web client and every other Jellyfin client behave exactly 
 the plugin's dashboard page) only concern its own routes and the TV app it serves.
 
 The only outgoing connections are the app download: HTTPS to `github.com` (and GitHub's download host),
-only for `app.json` and the zip of the newest app release, and only signed zips are used. Turn off
+only for `app.json` and the zip of the newest app release, and only zips with valid signatures are used. Turn off
 *Download new TV app versions automatically* to stop them.
 
 Every request is forwarded over loopback (`http://127.0.0.1:<port><base path>`) to Jellyfin's own
@@ -179,7 +184,7 @@ in the query (`api_key` is rejected by Jellyfin's HLS endpoints).
 ### TV logs (`tv-logs`)
 
 The SamsungMapleFin app sends its log lines to the server (app 0.5.37+), so a problem on the TV can be
-followed without any developer setup. Administrators open **Dashboard → SamsungMapleFin TV logs**
+followed without any developer setup. Administrators open **Dashboard → Plugins → SamsungMapleFin** (the plugin settings; no main-menu entry since 0.3.0)
 (also under the plugin's settings): pick the TV, watch the lines live, filter (text or `/regex/`), limit
 to the last app start, download or clear. The newest 5000 lines per TV are kept in memory; all lines are
 appended to `tvlogs/<deviceId>.log` in the plugin's data folder (rotated at 4 MB), so they survive a
@@ -201,7 +206,7 @@ curl -s "http://<jellyfin>:8096/SamsungMapleFin/Logs/<deviceId>/text?boot=last&A
 
 ### TV view and remote control (`tv-remote`)
 
-Administrators open **Dashboard → SamsungMapleFin TV view**: the app as the TV shows it right now (its own
+Administrators open **Dashboard → Plugins → SamsungMapleFin → TV view and remote control**: the app as the TV shows it right now (its own
 page rebuilt from the TV's DOM with the app's `app.css` and pictures; the video plane is a server frame at
 the playback position), keyboard and on-screen remote keys, the seek-method switch, the TV + server log,
 commands (also JavaScript), the TV's state as JSON, and uploading an app build. The app (0.5.38+) keeps one

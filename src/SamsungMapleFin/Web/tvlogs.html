@@ -21,13 +21,22 @@
                 #SmfTvLogsPage code { font-size: .9em; }
                 #SmfTvLogsPage details { margin-top: 1.2em; }
             </style>
-            <h2 class="sectionTitle">SamsungMapleFin: TV app</h2>
+            <h2 class="sectionTitle">SamsungMapleFin</h2>
+            <p class="smf-meta"><a style="color: inherit; text-decoration: underline" href="#/configurationpage?name=SamsungMapleFinRemote">TV view and remote control →</a></p>
+
+            <h3 class="sectionTitle">TV app</h3>
             <p class="smf-meta">The TVs load the app from this server at every app start. New app versions are downloaded from the
-                SamsungMapleFin GitHub releases (signed; checked at server start and every 6 hours, see Scheduled Tasks), so they need no plugin update.</p>
+                SamsungMapleFin GitHub releases (signed twice: ECDSA P-384 and the post-quantum ML-DSA-65; checked at server start and every 6 hours, see Scheduled Tasks), so they need no plugin update.</p>
             <div class="checkboxContainer">
                 <label>
                     <input is="emby-checkbox" type="checkbox" id="smfAutoApp">
                     <span>Download new TV app versions automatically</span>
+                </label>
+            </div>
+            <div class="checkboxContainer">
+                <label>
+                    <input is="emby-checkbox" type="checkbox" id="smfRequirePq">
+                    <span>Require the post-quantum signature (ML-DSA) — servers without OpenSSL 3.5+ then get no automatic app updates</span>
                 </label>
             </div>
             <div class="smf-bar">
@@ -36,7 +45,7 @@
             </div>
             <div class="smf-meta" id="smfApp"></div>
 
-            <h2 class="sectionTitle">SamsungMapleFin: TV logs</h2>
+            <h3 class="sectionTitle">TV logs</h3>
             <p class="smf-meta">Log lines the SamsungMapleFin app on the TV sends to this server (every few seconds while it runs).
                 The newest 5000 lines per TV are kept here; everything is also appended to files in the plugin's data folder (<code>tvlogs/</code>).</p>
 
@@ -81,9 +90,12 @@
             function showApp(a) {
                 if (!a) return;
                 $('smfAutoApp').checked = !!a.AutoUpdate;
+                $('smfRequirePq').checked = !!a.RequirePq;
                 var served = a.Served || 'none';
                 var from = a.Override ? (a.OverrideSource === 'download' ? 'downloaded' : 'uploaded') : 'built into the plugin';
                 var t = 'TVs get app ' + served + ' (' + from + (a.Embedded ? '; plugin\'s own: ' + a.Embedded : '') + ').';
+                if (a.Verified) t += ' Signatures checked: ' + a.Verified + '.';
+                t += ' This server ' + (a.PqSupported ? 'checks' : 'cannot check (OpenSSL older than 3.5)') + ' ML-DSA signatures.';
                 if (a.Latest) t += ' Latest release: ' + a.Latest + '.';
                 if (a.LastCheck) t += ' Last check ' + new Date(a.LastCheck).toLocaleString() + ': ' + a.LastResult;
                 $('smfApp').textContent = t;
@@ -217,6 +229,13 @@
                 var on = this.checked;
                 ApiClient.getPluginConfiguration(pluginId).then(function (c) {
                     c.AutoUpdateApp = on;
+                    return ApiClient.updatePluginConfiguration(pluginId, c);
+                }).then(function (r) { Dashboard.processPluginConfigurationUpdateResult(r); loadApp(); });
+            });
+            $('smfRequirePq').addEventListener('change', function () {
+                var on = this.checked;
+                ApiClient.getPluginConfiguration(pluginId).then(function (c) {
+                    c.RequirePqSignature = on;
                     return ApiClient.updatePluginConfiguration(pluginId, c);
                 }).then(function (r) { Dashboard.processPluginConfigurationUpdateResult(r); loadApp(); });
             });
