@@ -49,6 +49,15 @@ jobs:
           esac
           echo "VERSION=$VER" >> "$GITHUB_ENV"
 
+      # the fallback app inside the plugin: the newest app release (servers download newer ones themselves)
+      - name: Newest app release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          LATEST=$(gh api repos/SamsungMapleFin/samsung-maplefin/releases/latest --jq .tag_name)
+          if [ -n "$LATEST" ]; then echo "$LATEST" > app-version.txt; fi
+          echo "app: $(cat app-version.txt)"
+
       - name: Fetch Jellyfin assemblies (docker targets)
         run: tools/fetch-jellyfin-libs.sh
 
@@ -80,7 +89,7 @@ jobs:
           {
             echo
             APPTAG=$(tr -d ' \n' < app-version.txt)
-            echo "Ships the SamsungMapleFin TV app **$APPTAG** (served at \`/SamsungMapleFin/App/\`; TVs load it at the next app start)."
+            echo "Ships the SamsungMapleFin TV app **$APPTAG** as the fallback copy (served at \`/SamsungMapleFin/App/\`; newer app releases are downloaded by the server itself)."
             echo "What's new in the app: https://github.com/SamsungMapleFin/samsung-maplefin/releases/tag/$APPTAG"
             echo
             echo "| Plugin version | Jellyfin (targetAbi) |"

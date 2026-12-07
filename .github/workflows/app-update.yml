@@ -1,16 +1,11 @@
 name: App update
 
-# Hourly: when a new SamsungMapleFin TV app release is published, embed it in a new plugin release, so
-# Jellyfin servers pick it up as a plugin update and the TVs update themselves from
-# /SamsungMapleFin/App/*. Updates app-version.txt, bumps the plugin patch version, builds and checks
+# Manual only: embed the newest SamsungMapleFin TV app release in a new plugin release. Since plugin
+# 0.3.0 servers download new app releases themselves (AppUpdater.cs), so this is only for servers
+# without internet access. Updates app-version.txt, bumps the plugin patch version, builds and checks
 # all targets, commits "app: SamsungMapleFin <ver>", tags and runs the release. No extra secrets: the
 # app repository is public. On failure: one issue "Plugin build fails with app <ver>".
 on:
-  schedule:
-    - cron: '41 * * * *'
-  # the app's release.yml pushes the new tag name to this branch right after a release (deploy key)
-  push:
-    branches: [app-release]
   workflow_dispatch:
 
 permissions:
@@ -36,7 +31,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main   # also when started by a push to app-release
+          ref: main
           fetch-depth: 0
 
       - name: Latest app release

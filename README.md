@@ -39,19 +39,30 @@ With the plugin the TV plays one continuous stream.
 
 ```
  GitHub releases ──► plugin repository ──────► Jellyfin server ──────────► TV
- (app + plugin)      samsungmaplefin.github.io  Dashboard → Plugins        SamsungMapleFin app
+ (plugin)            samsungmaplefin.github.io  Dashboard → Plugins        SamsungMapleFin app
                      /manifest.json             (update / auto-update)     loads the newest app
-                     one build per Jellyfin     plugin serves the app at   from the plugin on start
-                     version                    /SamsungMapleFin/App/*     (bundled copy = fallback)
+                                                                           from the plugin on start
+ GitHub releases ──────────────────────────────► plugin downloads it  ───► (bundled copy = fallback)
+ (TV app, signed app.json)                      (start + every 6 h)
 ```
 
+- **TV app on the server (plugin 0.3.0+).** A new app version needs **no new plugin version and no Jellyfin
+  restart**: the scheduled task *Update the SamsungMapleFin TV app* (Dashboard → Scheduled Tasks, category
+  SamsungMapleFin; at server start and every 6 hours) reads `app.json` of the newest
+  [app release](https://github.com/SamsungMapleFin/samsung-maplefin/releases/latest) and downloads its widget zip.
+  The zip is used only when its **ECDSA P-256 signature** verifies with a public key built into the plugin
+  (`AppUpdater.TrustedKeys`; the private key is a secret of the app repository's CI), its SHA-256 and version
+  match `app.json` and it is newer than what the TVs get now (never a downgrade; an app may require a minimum
+  plugin version with `minPlugin`). It is then served exactly like an administrator upload, until a newer
+  one arrives. On the plugin page: *Download new TV app versions automatically* (on by default), *Check now*,
+  *Use the plugin's own app*. Without internet access the server keeps serving the app built into the plugin.
+  The translations (weekly sync from jellyfin-web in the app repository) arrive the same way, as app releases.
 - **Server plugin.** Install it once from the repository URL. New versions appear in Jellyfin under
   Dashboard → Plugins (installed automatically if *auto-update* is enabled for the plugin). New plugin
-  versions are built and released automatically when
-  1. a new **TV app** version is released (started by the app release, hourly check as a fallback, `app-update.yml`): the plugin ships the app;
-  2. a new **stable Jellyfin** is published (daily check, `jellyfin-update.yml`): a build with the new
-     `targetAbi` is added; Jellyfin picks the build that matches the server, older builds stay available;
-  3. the app's **translations** change (weekly sync from jellyfin-web in the app repository → new app release → 1.).
+  versions are released when the plugin itself changes, and automatically when a new **stable Jellyfin** is
+  published (daily check, `jellyfin-update.yml`): a build with the new `targetAbi` is added; Jellyfin picks
+  the build that matches the server, older builds stay available. Every plugin build embeds the newest app
+  release of its build day as the fallback copy.
 - **TV app.** Installed once on the TV with the developer sync. From then on the TV app checks
   `/SamsungMapleFin/App/manifest.json` on start and loads the newer app from the plugin, falling back to the
   copy built into the widget if that fails (since app 0.5.25 / plugin 0.2.4; details in the app's
@@ -62,10 +73,14 @@ With the plugin the TV plays one continuous stream.
 
 ## Safety
 
-The plugin only **adds routes** under `/SamsungMapleFin/*` (plus the aliases below). There is no middleware,
-no request filter, no scheduled task and no change to Jellyfin's configuration, so the web client and every
-other Jellyfin client behave exactly as before. Its one setting ("Accept logs from TVs", on the plugin's
-dashboard page) only concerns its own `Logs` routes.
+The plugin only **adds routes** under `/SamsungMapleFin/*` (plus the aliases below) and one scheduled task
+(the TV app download above). There is no middleware, no request filter and no change to Jellyfin's
+configuration, so the web client and every other Jellyfin client behave exactly as before. Its settings (on
+the plugin's dashboard page) only concern its own routes and the TV app it serves.
+
+The only outgoing connections are the app download: HTTPS to `github.com` (and GitHub's download host),
+only for `app.json` and the zip of the newest app release, and only signed zips are used. Turn off
+*Download new TV app versions automatically* to stop them.
 
 Every request is forwarded over loopback (`http://127.0.0.1:<port><base path>`) to Jellyfin's own
 `/Videos/{id}/...` endpoints with the same query string and authentication headers. Jellyfin's normal
@@ -274,7 +289,7 @@ dotnet run --project tests/SamsungMapleFin.Check -- tests/fixtures/seg.ts tests/
 |---|---|---|
 | `ci.yml` | push / pull request | builds and self-checks every target, uploads `dist/` as an artifact. On a push to `main` with a bumped `<Version>` in the csproj (no tag `v<major>.<minor>.<patch>` yet) it tags that version and runs the release: releasing by hand = bump the version + push |
 | `release.yml` | tag `v<major>.<minor>.<patch>` | builds every target with that version, creates a GitHub release (one zip per target + `manifest.json`, changelog from the commits since the previous tag) and adds the new versions to `manifest.json` on the `manifest` branch and on the website (secret `PAGES_DEPLOY_KEY`: the private half of a read-write deploy key of `SamsungMapleFin/samsungmaplefin.github.io`) |
-| `app-update.yml` | right after an app release (the app's `release.yml` pushes to the branch `app-release` with a deploy key), **hourly** (minute 41), manual | when a new TV app release is published: pins it in `app-version.txt`, bumps the plugin patch version, builds and checks all targets, commits `app: SamsungMapleFin <ver>`, tags and runs the release. On failure one issue "Plugin build fails with app &lt;ver&gt;" (no comment on each hourly retry) |
+| `app-update.yml` | manual only (since 0.3.0 servers download new app releases themselves) | releases a plugin that embeds the newest TV app release: pins it in `app-version.txt`, bumps the plugin patch version, builds and checks all targets, commits `app: SamsungMapleFin <ver>`, tags and runs the release. Only needed for servers without internet access. On failure one issue "Plugin build fails with app &lt;ver&gt;" |
 | `jellyfin-update.yml` | **daily** (05:23 UTC), manual | checks NuGet for a new stable Jellyfin and Docker Hub for a newer unstable version. If one appeared, updates `jellyfin-targets.txt` (`targetAbi` = `<major>.<minor>.0.0`), builds and self-checks all targets, bumps the plugin version (minor for a new Jellyfin major/minor, patch otherwise), commits `build: Jellyfin <ver>`, tags and runs the release, so the new build is in the repository the same day. Older versions stay in the manifest. On failure it opens (or comments on) one issue "Build fails against Jellyfin &lt;ver&gt;" instead |
 
 ## Limitations

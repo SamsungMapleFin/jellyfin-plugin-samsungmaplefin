@@ -22,6 +22,12 @@ public class PluginConfiguration : BasePluginConfiguration
     /// the plugin already has (it serves the app code the TVs run), but can be turned off.
     /// </summary>
     public bool EnableRemoteEval { get; set; } = true;
+
+    /// <summary>Download new TV app releases (signed) from GitHub (scheduled task, feature 'app-update').</summary>
+    public bool AutoUpdateApp { get; set; } = true;
+
+    /// <summary>The app.json to check; empty = <see cref="AppUpdater.DefaultUrl"/> (for forks and tests).</summary>
+    public string AppUpdateUrl { get; set; } = string.Empty;
 }
 
 /// <summary>SamsungMapleFin plugin entry point. Only adds routes under /SamsungMapleFin; touches nothing else.</summary>

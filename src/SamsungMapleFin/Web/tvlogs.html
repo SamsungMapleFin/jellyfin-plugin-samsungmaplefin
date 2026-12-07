@@ -21,6 +21,21 @@
                 #SmfTvLogsPage code { font-size: .9em; }
                 #SmfTvLogsPage details { margin-top: 1.2em; }
             </style>
+            <h2 class="sectionTitle">SamsungMapleFin: TV app</h2>
+            <p class="smf-meta">The TVs load the app from this server at every app start. New app versions are downloaded from the
+                SamsungMapleFin GitHub releases (signed; checked at server start and every 6 hours, see Scheduled Tasks), so they need no plugin update.</p>
+            <div class="checkboxContainer">
+                <label>
+                    <input is="emby-checkbox" type="checkbox" id="smfAutoApp">
+                    <span>Download new TV app versions automatically</span>
+                </label>
+            </div>
+            <div class="smf-bar">
+                <button is="emby-button" type="button" class="raised" id="smfAppCheck"><span>Check now</span></button>
+                <button is="emby-button" type="button" class="raised" id="smfAppReset"><span>Use the plugin's own app</span></button>
+            </div>
+            <div class="smf-meta" id="smfApp"></div>
+
             <h2 class="sectionTitle">SamsungMapleFin: TV logs</h2>
             <p class="smf-meta">Log lines the SamsungMapleFin app on the TV sends to this server (every few seconds while it runs).
                 The newest 5000 lines per TV are kept here; everything is also appended to files in the plugin's data folder (<code>tvlogs/</code>).</p>
@@ -62,6 +77,20 @@
 
             function $(id) { return page.querySelector('#' + id); }
             function url(p) { return ApiClient.getUrl('SamsungMapleFin/Logs' + p); }
+
+            function showApp(a) {
+                if (!a) return;
+                $('smfAutoApp').checked = !!a.AutoUpdate;
+                var served = a.Served || 'none';
+                var from = a.Override ? (a.OverrideSource === 'download' ? 'downloaded' : 'uploaded') : 'built into the plugin';
+                var t = 'TVs get app ' + served + ' (' + from + (a.Embedded ? '; plugin\'s own: ' + a.Embedded : '') + ').';
+                if (a.Latest) t += ' Latest release: ' + a.Latest + '.';
+                if (a.LastCheck) t += ' Last check ' + new Date(a.LastCheck).toLocaleString() + ': ' + a.LastResult;
+                $('smfApp').textContent = t;
+                $('smfAppReset').style.display = a.Override ? '' : 'none';
+            }
+            function appUrl(p) { return ApiClient.getUrl('SamsungMapleFin/Remote/App' + p); }
+            function loadApp() { return ApiClient.getJSON(appUrl('')).then(showApp, function () {}); }
             function get(p, type) {
                 return ApiClient.ajax({ type: 'GET', url: url(p), dataType: type || 'json' });
             }
@@ -184,6 +213,22 @@
                     S.device = ''; S.lines = []; S.after = 0; return loadDevices().then(poll);
                 });
             });
+            $('smfAutoApp').addEventListener('change', function () {
+                var on = this.checked;
+                ApiClient.getPluginConfiguration(pluginId).then(function (c) {
+                    c.AutoUpdateApp = on;
+                    return ApiClient.updatePluginConfiguration(pluginId, c);
+                }).then(function (r) { Dashboard.processPluginConfigurationUpdateResult(r); loadApp(); });
+            });
+            $('smfAppCheck').addEventListener('click', function () {
+                Dashboard.showLoadingMsg();
+                ApiClient.ajax({ type: 'POST', url: appUrl('/Check'), dataType: 'json' }).then(function (a) { Dashboard.hideLoadingMsg(); showApp(a); },
+                    function () { Dashboard.hideLoadingMsg(); loadApp(); });
+            });
+            $('smfAppReset').addEventListener('click', function () {
+                if (!confirm('Serve the app built into the plugin again? (The next check downloads a newer release again while automatic updates are on.)')) return;
+                ApiClient.ajax({ type: 'DELETE', url: appUrl(''), dataType: 'json' }).then(showApp);
+            });
             $('smfEnable').addEventListener('change', function () {
                 var on = this.checked;
                 ApiClient.getPluginConfiguration(pluginId).then(function (c) {
@@ -194,6 +239,7 @@
 
             page.addEventListener('pageshow', function () {
                 Dashboard.showLoadingMsg();
+                loadApp();
                 loadDevices().then(poll).then(function () { Dashboard.hideLoadingMsg(); schedule(); }, function () { Dashboard.hideLoadingMsg(); });
             });
             page.addEventListener('pagehide', function () { clearTimeout(S.timer); });

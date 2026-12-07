@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
 using System.Net.Mime;
 using System.Text;
 using System.Text.Json;
@@ -27,6 +28,7 @@ namespace SamsungMapleFin;
 ///   GET  /SamsungMapleFin/Remote/{deviceId}/Commands/{id}?wait=10
 ///   POST /SamsungMapleFin/Remote/App   (body: widget zip)   serve this app build to the TVs instead of the embedded one
 ///   GET / DELETE /SamsungMapleFin/Remote/App                status / back to the embedded app
+///   POST /SamsungMapleFin/Remote/App/Check                  look for a new app release now (AppUpdater)
 /// </code>
 /// </summary>
 [ApiController]
@@ -309,12 +311,29 @@ public partial class RemoteController : ControllerBase
         return AppStatus();
     }
 
+    /// <summary>Look for a new app release now (as the scheduled task does, also when automatic updates are off).</summary>
+    [HttpPost("App/Check")]
+    [Authorize(Policy = "RequiresElevation")]
+    [Produces(MediaTypeNames.Application.Json)]
+    public async Task<ActionResult<object>> AppCheck([FromServices] IHttpClientFactory httpClientFactory, CancellationToken ct)
+    {
+        using var http = httpClientFactory.CreateClient();
+        http.Timeout = TimeSpan.FromMinutes(2);
+        await AppUpdater.CheckAsync(http, Plugin.Instance?.Configuration.AppUpdateUrl, null, ct).ConfigureAwait(false);
+        return AppStatus();
+    }
+
     private static object AppStatus() => new
     {
         Embedded = AppBundle.Embedded?.Version,
         Override = AppBundle.Override?.Version,
+        OverrideSource = AppBundle.Override is null ? null : AppBundle.OverrideSource,
         Served = AppBundle.Current?.ServedVersion,
         UploadedAt = AppBundle.OverrideAt,
+        AutoUpdate = Plugin.Instance?.Configuration.AutoUpdateApp ?? false,
+        Latest = AppUpdater.Latest,
+        LastCheck = AppUpdater.LastCheck,
+        LastResult = AppUpdater.LastResult,
     };
 
     private string AuthHeader()

@@ -213,8 +213,74 @@ if (args.Length > 2)
     Check(threw && AppBundle.Current == b2, "app override: a broken zip is refused");
     AppBundle.ClearOverride();
     Check(AppBundle.Override is null && !File.Exists(Path.Combine(dir, "app-override.zip")), "app override: cleared");
+
+    // ---- automatic app download (AppUpdater): app.json + zip from a fake release, ECDSA P-256 signature
+    using var key = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+    var keys = new[] { Convert.ToBase64String(key.ExportSubjectPublicKeyInfo()) };
+    string Sign(byte[] d) => Convert.ToBase64String(key.SignData(d, System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.DSASignatureFormat.Rfc3279DerSequence));
+    string Sha(byte[] d) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(d)).ToLowerInvariant();
+    string Run(string ver, byte[] zip, string sig, string minPlugin = "", string url = "https://example.test/releases/latest/download/app.json")
+    {
+        var files = new System.Collections.Generic.Dictionary<string, byte[]>
+        {
+            ["/releases/download/v" + ver + "/app.json"] = System.Text.Encoding.UTF8.GetBytes("{\"name\":\"SamsungMapleFin\",\"version\":\"" + ver + "\",\"zip\":\"App_" + ver + ".zip\",\"size\":" + zip.Length
+                + ",\"sha256\":\"" + Sha(zip) + "\",\"sig\":\"" + sig + "\"" + (minPlugin.Length > 0 ? ",\"minPlugin\":\"" + minPlugin + "\"" : "") + "}"),
+            ["/releases/download/v" + ver + "/App_" + ver + ".zip"] = zip,
+        };
+        using var http = new System.Net.Http.HttpClient(new FakeRelease(files, "/releases/download/v" + ver + "/app.json"));
+        return AppUpdater.CheckAsync(http, url, null, System.Threading.CancellationToken.None, keys, "1.0.0").GetAwaiter().GetResult();
+    }
+
+    var z3 = Zip("99.0.3");
+    string r1 = Run("99.0.3", z3, Sign(z3));
+    Check(r1.StartsWith("installed 99.0.3") && AppBundle.Override?.Version == "99.0.3" && AppBundle.OverrideSource == "download", "app download: a signed newer release is installed: " + r1);
+    string r2 = Run("99.0.3", z3, Sign(z3));
+    Check(r2.StartsWith("up to date"), "app download: the same release again is up to date: " + r2);
+    var z4 = Zip("99.0.4");
+    string r3 = Run("99.0.4", z4, Sign(z3));
+    Check(r3.StartsWith("error:") && AppBundle.Override?.Version == "99.0.3", "app download: a wrong signature is refused: " + r3);
+    string r4 = Run("99.0.4", z4, string.Empty);
+    Check(r4.StartsWith("error:") && AppBundle.Override?.Version == "99.0.3", "app download: an unsigned release is refused: " + r4);
+    string r5 = Run("99.0.4", z4, Sign(z4), "2.0.0");
+    Check(r5.Contains("needs plugin 2.0.0") && AppBundle.Override?.Version == "99.0.3", "app download: minPlugin above this plugin skips the release: " + r5);
+    var z5 = Zip("99.0.6");
+    string r6 = Run("99.0.5", z5, Sign(z5));
+    Check(r6.StartsWith("error:") && AppBundle.Override?.Version == "99.0.3", "app download: zip version must match app.json: " + r6);
+    string r7 = Run("99.0.4", z4, Sign(z4), "", "http://example.test/releases/latest/download/app.json");
+    Check(r7.StartsWith("error:"), "app download: plain http is refused: " + r7);
+    string r8 = Run("99.0.4", z4, Sign(z4), "1.0.0");
+    Check(r8.StartsWith("installed 99.0.4") && AppBundle.Current?.Version == "99.0.4", "app download: next release installed: " + r8);
+    string r9 = Run("99.0.2", Zip("99.0.2"), Sign(Zip("99.0.2")));
+    Check(r9.StartsWith("up to date") && AppBundle.Current?.Version == "99.0.4", "app download: never a downgrade: " + r9);
+    AppBundle.ClearOverride();
     AppBundle.OverrideDir = null;
     Directory.Delete(dir, true);
 }
 
 return fail;
+
+/// <summary>A GitHub-like release host: ".../latest/download/x" redirects to the release's ".../download/v&lt;ver&gt;/x".</summary>
+sealed class FakeRelease : System.Net.Http.HttpMessageHandler
+{
+    private readonly System.Collections.Generic.Dictionary<string, byte[]> _files;
+    private readonly string _latest;
+
+    public FakeRelease(System.Collections.Generic.Dictionary<string, byte[]> files, string latest) { _files = files; _latest = latest; }
+
+    protected override System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request, System.Threading.CancellationToken ct)
+    {
+        string path = request.RequestUri!.AbsolutePath;
+        if (path == "/releases/latest/download/app.json")
+        {
+            // what HttpClient sees after following GitHub's redirect
+            request.RequestUri = new Uri(request.RequestUri, _latest);
+            path = _latest;
+        }
+
+        var r = _files.TryGetValue(path, out var d)
+            ? new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new System.Net.Http.ByteArrayContent(d) }
+            : new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.NotFound);
+        r.RequestMessage = request;
+        return System.Threading.Tasks.Task.FromResult(r);
+    }
+}

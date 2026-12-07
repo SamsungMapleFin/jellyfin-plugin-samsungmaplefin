@@ -64,6 +64,11 @@ public partial class SamsungMapleFinController : ControllerBase
             features.Add("app");
         }
 
+        if (Plugin.Instance?.Configuration.AutoUpdateApp ?? false)
+        {
+            features.Add("app-update");
+        }
+
         if (Plugin.Instance?.Configuration.EnableTvLogs ?? false)
         {
             features.Add("tv-logs");

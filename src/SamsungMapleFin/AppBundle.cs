@@ -90,11 +90,14 @@ public sealed class AppBundle
 
     public static DateTime? OverrideAt { get; private set; }
 
+    /// <summary>Where the served override came from: "upload" (an administrator) or "download" (<see cref="AppUpdater"/>).</summary>
+    public static string? OverrideSource { get; private set; }
+
     /// <summary>What the TVs get: the uploaded build, else the embedded one.</summary>
     public static AppBundle? Current => Override ?? Embedded;
 
     /// <summary>Serve <paramref name="zip"/> (a release widget zip) instead of the embedded app; persisted in <see cref="OverrideDir"/>.</summary>
-    public static AppBundle SetOverride(byte[] zip)
+    public static AppBundle SetOverride(byte[] zip, string source = "upload")
     {
         var b = new AppBundle(zip);
         if (b.Get("app.js") is null || string.IsNullOrEmpty(b.Version))
@@ -118,12 +121,14 @@ public sealed class AppBundle
 
                 File.WriteAllBytes(Path.Combine(OverrideDir, "app-override.zip"), zip);
                 File.WriteAllText(counter, n.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                File.WriteAllText(Path.Combine(OverrideDir, "app-override.src"), source);
             }
 
             b.ServedVersion = b.Version + "." + n;
             _override = b;
             _overrideLoaded = true;
             OverrideAt = DateTime.UtcNow;
+            OverrideSource = source;
             return b;
         }
     }
@@ -136,6 +141,7 @@ public sealed class AppBundle
             _override = null;
             _overrideLoaded = true;
             OverrideAt = null;
+            OverrideSource = null;
             if (OverrideDir is not null)
             {
                 try
@@ -196,6 +202,8 @@ public sealed class AppBundle
             string n = File.Exists(counter) ? File.ReadAllText(counter).Trim() : "1";
             b.ServedVersion = b.Version + "." + n;
             OverrideAt = File.GetLastWriteTimeUtc(zip);
+            string src = Path.Combine(OverrideDir, "app-override.src");
+            OverrideSource = File.Exists(src) ? File.ReadAllText(src).Trim() : "upload";
             return b;
         }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
