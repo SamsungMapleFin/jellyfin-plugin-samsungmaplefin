@@ -13,7 +13,7 @@ namespace SamsungMapleFin;
 
 /// <summary>
 /// TV logs: the SamsungMapleFin app POSTs its log lines here (any signed-in user, feature 'tv-logs');
-/// administrators read them (dashboard page "SamsungMapleFin TV logs", or curl / agents):
+/// administrators read them (the plugin settings page, or curl / agents):
 /// <code>
 ///   GET    /SamsungMapleFin/Logs                         devices (JSON)
 ///   GET    /SamsungMapleFin/Logs/{deviceId}?after=&amp;limit=  lines with Seq &gt; after (JSON; poll with the last Seq)

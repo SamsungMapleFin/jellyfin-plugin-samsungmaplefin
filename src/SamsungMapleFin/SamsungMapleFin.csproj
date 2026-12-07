@@ -16,10 +16,9 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
-  <!-- Dashboard page (TV logs + settings) -->
+  <!-- Dashboard page (settings: TV app, remote control, TV logs) -->
   <ItemGroup>
     <EmbeddedResource Include="Web/tvlogs.html" LogicalName="SamsungMapleFin.Web.tvlogs.html" />
-    <EmbeddedResource Include="Web/tvremote.html" LogicalName="SamsungMapleFin.Web.tvremote.html" />
   </ItemGroup>
   <!-- The TV app (release widget zip), served at /SamsungMapleFin/App/*: tools/fetch-app.sh puts it here. -->
   <ItemGroup Condition="Exists('App/widget.zip')">

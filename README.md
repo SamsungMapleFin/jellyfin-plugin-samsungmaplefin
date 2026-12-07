@@ -204,14 +204,14 @@ curl -s "http://<jellyfin>:8096/SamsungMapleFin/Logs?ApiKey=$KEY"               
 curl -s "http://<jellyfin>:8096/SamsungMapleFin/Logs/<deviceId>/text?boot=last&ApiKey=$KEY"  # last app start
 ```
 
-### TV view and remote control (`tv-remote`)
+### Remote control API (`tv-remote`)
 
-Administrators open **Dashboard → Plugins → SamsungMapleFin → TV view and remote control**: the app as the TV shows it right now (its own
-page rebuilt from the TV's DOM with the app's `app.css` and pictures; the video plane is a server frame at
-the playback position), keyboard and on-screen remote keys, the seek-method switch, the TV + server log,
-commands (also JavaScript), the TV's state as JSON, and uploading an app build. The app (0.5.38+) keeps one
+For administrators, scripts and agents (administrator API key): the TVs' state, commands (keys, navigation,
+playback, flags, JavaScript), page snapshots and uploading an app build. There is no dashboard page for it;
+the plugin settings only have the switches *Remote control of the TVs* and *Allow running JavaScript on the
+TVs*. The app (0.5.38+) keeps one
 long-poll sync open (`POST /SamsungMapleFin/Remote/Sync`, ~1 request per 25 s idle, ~1 per s while an
-admin watches); commands arrive at once. A command the TV does not fetch within 15 s expires.
+administrator watches a TV through the API); commands arrive at once. A command the TV does not fetch within 15 s expires.
 
 | Route | What it does |
 |---|---|

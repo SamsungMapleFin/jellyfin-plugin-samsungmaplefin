@@ -59,8 +59,8 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
     public override string Description => "Legacy Samsung TV (2010) HLS compatibility for the SamsungMapleFin client";
 
     /// <summary>
-    /// The plugin pages, not in the main menu: the settings page (Dashboard → Plugins → SamsungMapleFin: TV app,
-    /// TV logs) and the TV view (the app screen, state, remote control), linked from the settings page.
+    /// The plugin's one page, not in the main menu: the settings page (Dashboard → Plugins → SamsungMapleFin:
+    /// TV app, remote control API switches, TV logs). Remote control itself is API only (RemoteController).
     /// </summary>
     public IEnumerable<PluginPageInfo> GetPages()
     {
@@ -71,13 +71,6 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
                 Name = Name,
                 DisplayName = "SamsungMapleFin",
                 EmbeddedResourcePath = GetType().Namespace + ".Web.tvlogs.html",
-                EnableInMainMenu = false,
-            },
-            new PluginPageInfo
-            {
-                Name = "SamsungMapleFinRemote",
-                DisplayName = "SamsungMapleFin TV view",
-                EmbeddedResourcePath = GetType().Namespace + ".Web.tvremote.html",
                 EnableInMainMenu = false,
             },
         };

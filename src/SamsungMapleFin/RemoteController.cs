@@ -18,7 +18,7 @@ namespace SamsungMapleFin;
 
 /// <summary>
 /// Remote control + state of the TV app (feature 'tv-remote'). The TV syncs (long poll) with
-/// POST /SamsungMapleFin/Remote/Sync; administrators (dashboard page "SamsungMapleFin TV remote",
+/// POST /SamsungMapleFin/Remote/Sync; administrators (agents, scripts,
 /// curl, agents) use:
 /// <code>
 ///   GET  /SamsungMapleFin/Remote                          TVs with their last state (JSON)

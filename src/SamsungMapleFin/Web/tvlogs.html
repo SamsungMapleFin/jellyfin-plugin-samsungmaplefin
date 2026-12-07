@@ -22,7 +22,6 @@
                 #SmfTvLogsPage details { margin-top: 1.2em; }
             </style>
             <h2 class="sectionTitle">SamsungMapleFin</h2>
-            <p class="smf-meta"><a style="color: inherit; text-decoration: underline" href="#/configurationpage?name=SamsungMapleFinRemote">TV view and remote control →</a></p>
 
             <h3 class="sectionTitle">TV app</h3>
             <p class="smf-meta">The TVs load the app from this server at every app start. New app versions are downloaded from the
@@ -44,6 +43,12 @@
                 <button is="emby-button" type="button" class="raised" id="smfAppReset"><span>Use the plugin's own app</span></button>
             </div>
             <div class="smf-meta" id="smfApp"></div>
+
+            <h3 class="sectionTitle">Remote control (API)</h3>
+            <p class="smf-meta">Administrators, scripts and agents can see the TVs' state and send commands (keys, navigation, playback, ...)
+                through <code>/SamsungMapleFin/Remote</code> with an administrator API key; see the plugin's README.</p>
+            <div class="checkboxContainer"><label><input is="emby-checkbox" type="checkbox" id="smfRemote"><span>Remote control of the TVs (for administrators)</span></label></div>
+            <div class="checkboxContainer"><label><input is="emby-checkbox" type="checkbox" id="smfRemoteEval"><span>Allow running JavaScript on the TVs (command eval)</span></label></div>
 
             <h3 class="sectionTitle">TV logs</h3>
             <p class="smf-meta">Log lines the SamsungMapleFin app on the TV sends to this server (every few seconds while it runs).
@@ -102,6 +107,18 @@
                 $('smfAppReset').style.display = a.Override ? '' : 'none';
             }
             function appUrl(p) { return ApiClient.getUrl('SamsungMapleFin/Remote/App' + p); }
+            function setCfg(k, v) {
+                ApiClient.getPluginConfiguration(pluginId).then(function (c) {
+                    c[k] = v;
+                    return ApiClient.updatePluginConfiguration(pluginId, c);
+                }).then(function (r) { Dashboard.processPluginConfigurationUpdateResult(r); });
+            }
+            function loadCfg() {
+                return ApiClient.getPluginConfiguration(pluginId).then(function (c) {
+                    $('smfRemote').checked = !!c.EnableRemote;
+                    $('smfRemoteEval').checked = !!c.EnableRemoteEval;
+                }, function () {});
+            }
             function loadApp() { return ApiClient.getJSON(appUrl('')).then(showApp, function () {}); }
             function get(p, type) {
                 return ApiClient.ajax({ type: 'GET', url: url(p), dataType: type || 'json' });
@@ -232,6 +249,8 @@
                     return ApiClient.updatePluginConfiguration(pluginId, c);
                 }).then(function (r) { Dashboard.processPluginConfigurationUpdateResult(r); loadApp(); });
             });
+            $('smfRemote').addEventListener('change', function () { setCfg('EnableRemote', this.checked); });
+            $('smfRemoteEval').addEventListener('change', function () { setCfg('EnableRemoteEval', this.checked); });
             $('smfRequirePq').addEventListener('change', function () {
                 var on = this.checked;
                 ApiClient.getPluginConfiguration(pluginId).then(function (c) {
@@ -259,6 +278,7 @@
             page.addEventListener('pageshow', function () {
                 Dashboard.showLoadingMsg();
                 loadApp();
+                loadCfg();
                 loadDevices().then(poll).then(function () { Dashboard.hideLoadingMsg(); schedule(); }, function () { Dashboard.hideLoadingMsg(); });
             });
             page.addEventListener('pagehide', function () { clearTimeout(S.timer); });
