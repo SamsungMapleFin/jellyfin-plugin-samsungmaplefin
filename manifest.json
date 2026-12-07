@@ -9,6 +9,22 @@
     "imageUrl": "https://raw.githubusercontent.com/SamsungMapleFin/jellyfin-plugin-samsungmaplefin/main/images/thumb.png",
     "versions": [
       {
+        "version": "0.3.0.1",
+        "changelog": "Remove the TV view page: remote control is API only;  its switches are on the settings page; App download: two signatures (ECDSA P-384 + ML-DSA-65);  plugin pages only under Dashboard \u2192 Plugins; 0.3.0: the server downloads new TV app releases itself (signed), no plugin release per app version (Jellyfin 13.0.0)",
+        "targetAbi": "13.0.0.0",
+        "sourceUrl": "https://github.com/SamsungMapleFin/jellyfin-plugin-samsungmaplefin/releases/download/v0.3.0/samsungmaplefin_0.3.0.1.zip",
+        "checksum": "1ec0e0faad03c06f3e8e305f46b1564e",
+        "timestamp": "2026-12-07T07:07:12.0000000Z"
+      },
+      {
+        "version": "0.3.0.0",
+        "changelog": "Remove the TV view page: remote control is API only;  its switches are on the settings page; App download: two signatures (ECDSA P-384 + ML-DSA-65);  plugin pages only under Dashboard \u2192 Plugins; 0.3.0: the server downloads new TV app releases itself (signed), no plugin release per app version (Jellyfin 12.4.0)",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/SamsungMapleFin/jellyfin-plugin-samsungmaplefin/releases/download/v0.3.0/samsungmaplefin_0.3.0.0.zip",
+        "checksum": "a1f9b376702a8368092c7c5236719eaf",
+        "timestamp": "2026-12-07T07:07:12.0000000Z"
+      },
+      {
         "version": "0.2.17.1",
         "changelog": "app: SamsungMapleFin 0.5.39 (Jellyfin 13.0.0)",
         "targetAbi": "13.0.0.0",
